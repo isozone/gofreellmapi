@@ -53,6 +53,7 @@ const filteredPlatforms = computed(() => {
   return platforms.value.filter(p => !q || p.platform.toLowerCase().includes(q) || p.name.toLowerCase().includes(q))
 })
 const selectedSignup = computed(() => platforms.value.find(p => p.platform === vform.platform)?.signupUrl || '')
+const vendorSignup = computed(() => platforms.value.find(p => p.platform === selected.value)?.signupUrl || '')
 
 // discovery dialog
 const discOpen = ref(false)
@@ -76,7 +77,8 @@ async function load() {
   } catch (e) { err.value = String(e) } finally { loading.value = false }
 }
 async function loadKey() { try { unified.value = (await getUnifiedKey()).apiKey } catch { /* ignore */ } }
-onMounted(() => { load(); loadKey() })
+async function loadPlatforms() { try { platforms.value = (await getPlatforms()).platforms } catch { /* ignore */ } }
+onMounted(() => { load(); loadKey(); loadPlatforms() })
 
 // vendors = every platform that has a provider or at least one key
 const vendorList = computed(() => {
@@ -200,7 +202,7 @@ async function openAddVendor() {
   Object.assign(vform, { platform: '', name: '', base_url: '', timeout_ms: 60000 })
   platformQuery.value = ''; customMode.value = false
   vendorOpen.value = true
-  try { platforms.value = (await getPlatforms()).platforms } catch { /* picker empty; custom mode still works */ }
+  await loadPlatforms()
 }
 function pickPlatform(p: CatalogPlatform) { vform.platform = p.platform; if (!vform.name) vform.name = p.name }
 async function saveVendor() {
@@ -359,7 +361,15 @@ function pct(u: number, cap: number) { if (!cap || cap <= 0) return 0; return Ma
                     <button class="danger sm" @click="delK(k)">{{ t('keys.delete') }}</button>
                   </td>
                 </tr>
-                <tr v-if="!selectedKeys.length"><td colspan="5" class="empty">{{ t('keys.noKeysForVendor') }}</td></tr>
+                <tr v-if="!selectedKeys.length"><td colspan="5" class="empty">
+                  <div class="empty-inner">
+                    <p>{{ t('keys.noKeysForVendor') }}</p>
+                    <div class="row-gap" style="justify-content:center">
+                      <button class="primary sm" @click="openAddKey()">{{ t('keys.addKey') }}</button>
+                      <a v-if="vendorSignup" class="btn ghost sm" :href="vendorSignup" target="_blank" rel="noopener noreferrer">{{ t('keys.gotoSignup') }} ↗</a>
+                    </div>
+                  </div>
+                </td></tr>
               </tbody>
             </table>
           </div>
@@ -539,4 +549,6 @@ function pct(u: number, cap: number) { if (!cap || cap <= 0) return 0; return Ma
 .linklike { background: none; border: 0; color: var(--brand); cursor: pointer; padding: 4px 0; height: auto; }
 .signup-hint { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .signup-hint a { color: var(--brand); word-break: break-all; }
+.empty-inner { display: flex; flex-direction: column; gap: 10px; align-items: center; padding: 8px 0; }
+.btn.ghost.sm { display: inline-flex; align-items: center; height: 30px; padding: 5px 13px; border: 1px solid var(--border-2); border-radius: 9999px; color: var(--text); text-decoration: none; font-size: 12.5px; }
 </style>

@@ -202,6 +202,7 @@ export default {
     importParsed: 'Parsed {n} keys', importGo: 'Import {n} keys', importDone: 'Imported {n}, skipped {s}',
     importParseError: 'Could not parse the file',
     copied: 'Copied to clipboard',
+    gotoSignup: 'Go register for a key',
     proxy: 'Egress proxy', proxyKeepHint: 'Leave blank to keep current proxy', checkin: 'Re-check', checkinDone: 'Cooldown cleared · status: {s}',
     clickToHide: 'Click to hide',
     copyFailed: 'Copy failed — select and copy manually',

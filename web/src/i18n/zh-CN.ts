@@ -202,6 +202,7 @@ export default {
     importParsed: '已解析 {n} 个密钥', importGo: '导入 {n} 个密钥', importDone: '已导入 {n}，跳过 {s}',
     importParseError: '无法解析文件',
     copied: '已复制到剪贴板',
+    gotoSignup: '去官网注册取密钥',
     proxy: '出口代理', proxyKeepHint: '留空则保持当前代理', checkin: '重新检测', checkinDone: '已清除冷却 · 状态：{s}',
     clickToHide: '点击隐藏',
     copyFailed: '复制失败，请手动选择复制',

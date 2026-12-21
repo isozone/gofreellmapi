@@ -39,8 +39,54 @@ var signupURLs = map[string]string{
 	"exa":         "https://dashboard.exa.ai/api-keys",
 	"firecrawl":   "https://www.firecrawl.dev/app/api-keys",
 	"brave":       "https://api-dashboard.search.brave.com/app/keys",
-	"linkup":      "https://app.linkup.so/api-keys",
+	"linkup":      "https://app.linkup.so/api-keys", "moondream": "https://moondream.ai/c/cloud/api-keys", "typhoon": "https://opentyphoon.ai", "requesty": "https://app.requesty.ai/api-keys", "agnes": "https://agnes-ai.com",
 }
 
 // SignupURL returns the console/registration page for a platform, if known.
 func SignupURL(platform string) string { return signupURLs[platform] }
+
+// Homepage derives a best-effort official site from a platform's known API base
+// (strips api/router/app/apihub subdomains + path). Used as a "go register" link
+// fallback when no curated console URL exists — it points at the domain, not a
+// guessed deep path, so it is safe rather than wrong.
+func Homepage(platform string) string {
+	e, ok := Known[platform]
+	if !ok || e.URL == "" {
+		return ""
+	}
+	host := e.URL
+	if i := indexAny(host, "://"); i >= 0 {
+		host = host[i+3:]
+	}
+	if i := indexByte(host, '/'); i >= 0 {
+		host = host[:i]
+	}
+	// strip common api subdomain prefixes
+	for _, pre := range []string{"api.", "apihub.", "router.", "app.", "open.", "gateway.", "developers.", "developer."} {
+		if len(host) > len(pre) && host[:len(pre)] == pre {
+			host = host[len(pre):]
+			break
+		}
+	}
+	if host == "" {
+		return ""
+	}
+	return "https://" + host
+}
+
+func indexAny(s, sub string) int {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return i
+		}
+	}
+	return -1
+}
+func indexByte(s string, b byte) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] == b {
+			return i
+		}
+	}
+	return -1
+}

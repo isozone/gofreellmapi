@@ -522,7 +522,11 @@ func (s *Server) platformsList(w http.ResponseWriter, r *http.Request) {
 		if name == "" {
 			name = c.Platform
 		}
-		list = append(list, out{c.Platform, name, c.Models, c.HasKey, c.Configured, provider.SignupURL(c.Platform)})
+		signup := provider.SignupURL(c.Platform)
+		if signup == "" {
+			signup = provider.Homepage(c.Platform) // best-effort official site for registration
+		}
+		list = append(list, out{c.Platform, name, c.Models, c.HasKey, c.Configured, signup})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"platforms": list})
 }

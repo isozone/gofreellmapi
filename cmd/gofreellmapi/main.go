@@ -25,6 +25,7 @@ import (
 	"gofreellmapi/internal/router"
 	"gofreellmapi/internal/search"
 	"gofreellmapi/internal/store"
+	webfs "gofreellmapi/web"
 )
 
 const banner = "GOFREELLMAPI gateway (Go)"
@@ -95,8 +96,10 @@ func main() {
 	apiSrv := api.New(reg, rt, st, sess, unified)
 	apiSrv.SetCatalog(catSvc)
 	apiSrv.SetReload(reload)
-	if cfg.StaticDir != "" {
-		apiSrv.SetStatic(cfg.StaticDir)
+	if st, err := os.Stat(cfg.StaticDir); err == nil && st.IsDir() && cfg.StaticDir != "" {
+		apiSrv.SetStatic(cfg.StaticDir) // dev/source tree: serve live build
+	} else {
+		apiSrv.SetEmbeddedStatic(webfs.Dist) // single-binary release: embedded dashboard
 	}
 	apiSrv.SetCache(cfg.CacheEnabled, cfg.CacheTTL, cfg.CacheMaxEntries)
 	// Runtime-toggled settings (from the dashboard) persist in the DB and win at boot.

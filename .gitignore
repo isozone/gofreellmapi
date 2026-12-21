@@ -5,7 +5,8 @@ node_modules/
 *.db
 *.db-wal
 *.db-shm
-web/dist/
+web/dist/*
+!web/dist/.gitkeep
 # vue-tsc build artifacts (sources are .ts/.vue)
 web/src/**/*.js
 web/src/**/*.vue.js
@@ -24,3 +25,5 @@ web/_cdp.js
 # release build artifacts
 release/
 distbin/
+
+single/

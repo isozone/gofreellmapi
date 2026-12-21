@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"time"
@@ -26,6 +27,7 @@ type Server struct {
 	cat          *catalog.Service
 	reload       func() error
 	staticDir    string
+	embedded     fs.FS // embedded dashboard (single-binary release), served when staticDir is unset
 	cacheOn      bool
 	cacheTTL     int64
 	cacheMax     int
@@ -45,6 +47,9 @@ func (s *Server) SetReload(f func() error) { s.reload = f }
 
 // SetStatic serves the built SPA from dir (SPA fallback to index.html).
 func (s *Server) SetStatic(dir string) { s.staticDir = dir }
+
+// SetEmbeddedStatic serves the SPA from an embedded fs.FS (rooted at "dist").
+func (s *Server) SetEmbeddedStatic(fsys fs.FS) { s.embedded = fsys }
 
 func (s *Server) Handlers() http.Handler {
 	mux := http.NewServeMux()
@@ -147,7 +152,7 @@ func (s *Server) Handlers() http.Handler {
 	mux.Handle("DELETE /api/profiles/{id}", s.session(s.profileDelete))
 	mux.Handle("GET /api/profiles/{id}/models", s.session(s.profileModelsGet))
 	mux.Handle("PUT /api/profiles/{id}/models", s.session(s.profileModelsSet))
-	if s.staticDir != "" {
+	if s.staticDir != "" || s.embedded != nil {
 		mux.HandleFunc("/", s.serveStatic)
 	}
 	return mux

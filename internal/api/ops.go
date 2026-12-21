@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"gofreellmapi/internal/auth"
 	"io"
+	"io/fs"
+	"mime"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -315,6 +318,11 @@ func (s *Server) reloadProviders(w http.ResponseWriter, r *http.Request) {
 // --- static SPA ---
 
 func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
+	// Single-binary release: serve the embedded dashboard (rooted at "dist").
+	if s.staticDir == "" && s.embedded != nil {
+		s.serveEmbedded(w, r)
+		return
+	}
 	upath := filepath.Clean(r.URL.Path)
 	if upath == "/" || upath == "." {
 		upath = "/index.html"
@@ -458,4 +466,28 @@ func (s *Server) keysImport(w http.ResponseWriter, r *http.Request) {
 	}
 	s.reloadNow()
 	writeJSON(w, http.StatusOK, map[string]any{"imported": imported, "skipped": skipped, "errors": errs})
+}
+
+// serveEmbedded serves the go:embed dashboard (fs rooted at "dist") with SPA fallback.
+func (s *Server) serveEmbedded(w http.ResponseWriter, r *http.Request) {
+	upath := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+	if upath == "" {
+		upath = "index.html"
+	}
+	data, err := fs.ReadFile(s.embedded, "dist/"+upath)
+	if err != nil {
+		// SPA: unknown route -> index.html (client-side routes may contain dots).
+		data, err = fs.ReadFile(s.embedded, "dist/index.html")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(data)
+		return
+	}
+	if ct := mime.TypeByExtension(path.Ext(upath)); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	_, _ = w.Write(data)
 }

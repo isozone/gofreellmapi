@@ -1,5 +1,10 @@
 # GOFREELLMAPI
 
+[![Release](https://img.shields.io/github/v/release/isozone/gofreellmapi?label=release&color=blue)](https://github.com/isozone/gofreellmapi/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+**English | [简体中文](README.zh-CN.md)**
+
 A from-scratch, fully self-hostable **OpenAI-compatible multi-provider LLM gateway** in **Go + Vue 3**.
 No gating, no paid tier, no telemetry — you control the catalog, the providers, the keys, and the routing.
 
@@ -64,6 +69,21 @@ go build -trimpath -ldflags="-s -w" -o gofreellmapi ./cmd/gofreellmapi
 
 Cross-compile any target with `CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build ...` (pure-Go SQLite,
 no cgo needed).
+
+## Docker
+A multi-stage build produces a small distroless image (dashboard included):
+
+```bash
+docker build -t gofreellmapi .
+docker run -p 8080:8080 \
+  -v gofreellmapi-data:/data \
+  -e DB_PATH=/data/gofreellmapi.db \
+  -e ENCRYPTION_KEY=<64-hex> \
+  gofreellmapi
+```
+Then open http://localhost:8080. **Persist** the database and set a stable `ENCRYPTION_KEY` (32-byte
+hex) so encrypted provider keys survive container restarts; without a volume the default `DB_PATH=/tmp/...`
+is ephemeral.
 
 ## Configuration
 Every knob has a safe default; see `.env.example`. Highlights:

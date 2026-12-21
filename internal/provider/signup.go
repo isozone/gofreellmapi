@@ -118,4 +118,5 @@ var siteHome = map[string]string{
 	"simplellm":      "https://simplellm.eu",
 	"waterfall":      "https://getwaterfall.org",
 	"zro":            "https://moonmath.ai",
+	"novai":          "https://aiapi-pro.com",
 }

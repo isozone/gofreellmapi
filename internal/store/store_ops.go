@@ -598,3 +598,49 @@ func (s *Store) GetKeyProxy(id int64) (string, error) {
 	}
 	return string(pt), nil
 }
+
+// CatalogPlatform is a platform present in the synced catalog with counts.
+type CatalogPlatform struct {
+	Platform   string `json:"platform"`
+	Models     int    `json:"models"`
+	HasKey     bool   `json:"hasKey"`
+	Configured bool   `json:"configured"`
+}
+
+// CatalogPlatforms lists distinct platforms that have enabled models, flagging
+// whether each already has a key / provider row. Used by the add-vendor picker.
+func (s *Store) CatalogPlatforms() ([]CatalogPlatform, error) {
+	rows, err := s.DB.Query(`SELECT platform, COUNT(*) FROM models WHERE enabled=1 GROUP BY platform ORDER BY platform`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	keyPlat := map[string]bool{}
+	if kr, err := s.DB.Query(`SELECT DISTINCT platform FROM api_keys`); err == nil {
+		for kr.Next() {
+			var p string
+			kr.Scan(&p)
+			keyPlat[p] = true
+		}
+		kr.Close()
+	}
+	provPlat := map[string]bool{}
+	if pr, err := s.DB.Query(`SELECT DISTINCT platform FROM providers`); err == nil {
+		for pr.Next() {
+			var p string
+			pr.Scan(&p)
+			provPlat[p] = true
+		}
+		pr.Close()
+	}
+	out := []CatalogPlatform{}
+	for rows.Next() {
+		var p string
+		var n int
+		if err := rows.Scan(&p, &n); err != nil {
+			return nil, err
+		}
+		out = append(out, CatalogPlatform{Platform: p, Models: n, HasKey: keyPlat[p], Configured: provPlat[p]})
+	}
+	return out, rows.Err()
+}

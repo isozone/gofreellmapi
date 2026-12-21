@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   addKey, addProvider, checkAllKeys, delKey, delProvider, discoverModels, getUnifiedKey,
-  listKeys, listProviders, registerDiscovered, regenerateUnifiedKey, revealKey, updateKey, exportKeys, importKeys, checkinKey,
+  listKeys, listProviders, registerDiscovered, regenerateUnifiedKey, revealKey, updateKey, exportKeys, importKeys, checkinKey, getPlatforms, type CatalogPlatform,
   type ApiKey, type DiscoveredModel, type Provider,
 } from '../api'
 
@@ -45,6 +45,14 @@ const saving = ref(false)
 // add vendor dialog
 const vendorOpen = ref(false)
 const vform = reactive({ platform: '', name: '', base_url: '', timeout_ms: 60000 })
+const platforms = ref<CatalogPlatform[]>([])
+const platformQuery = ref('')
+const customMode = ref(false)
+const filteredPlatforms = computed(() => {
+  const q = platformQuery.value.trim().toLowerCase()
+  return platforms.value.filter(p => !q || p.platform.toLowerCase().includes(q) || p.name.toLowerCase().includes(q))
+})
+const selectedSignup = computed(() => platforms.value.find(p => p.platform === vform.platform)?.signupUrl || '')
 
 // discovery dialog
 const discOpen = ref(false)
@@ -188,7 +196,13 @@ async function togK(k: ApiKey) { await updateKey(k.id, { enabled: k.enabled === 
 async function delK(k: ApiKey) { if (!confirm(t('keys.confirmDelete'))) return; await delKey(k.id); await load() }
 
 // ---- vendor add ----
-function openAddVendor() { Object.assign(vform, { platform: '', name: '', base_url: '', timeout_ms: 60000 }); vendorOpen.value = true }
+async function openAddVendor() {
+  Object.assign(vform, { platform: '', name: '', base_url: '', timeout_ms: 60000 })
+  platformQuery.value = ''; customMode.value = false
+  vendorOpen.value = true
+  try { platforms.value = (await getPlatforms()).platforms } catch { /* picker empty; custom mode still works */ }
+}
+function pickPlatform(p: CatalogPlatform) { vform.platform = p.platform; if (!vform.name) vform.name = p.name }
 async function saveVendor() {
   saving.value = true; err.value = ''
   try {
@@ -414,7 +428,27 @@ function pct(u: number, cap: number) { if (!cap || cap <= 0) return 0; return Ma
     <div v-if="vendorOpen" class="overlay" @click.self="vendorOpen = false">
       <div class="modal card">
         <h3>{{ t('keys.addVendor') }}</h3>
-        <label>{{ t('keys.platform') }} *<input v-model="vform.platform" :placeholder="t('keys.platformPh')" autocomplete="off" /></label>
+        <template v-if="!customMode">
+          <input v-model="platformQuery" :placeholder="t('keys.pickPlatformPh')" class="pf-search" />
+          <div class="pf-list">
+            <button v-for="p in filteredPlatforms" :key="p.platform" class="pf-item" :class="{ on: vform.platform === p.platform }" @click="pickPlatform(p)">
+              <span class="pf-name">{{ p.name }} <small class="muted">{{ p.platform }}</small></span>
+              <span class="pf-meta">
+                <span class="badge">{{ p.models }}</span>
+                <span v-if="p.hasKey" class="tag ok">{{ t('keys.hasKey') }}</span>
+                <span v-if="p.signupUrl" class="pf-signup" @click.stop="copy(p.signupUrl)">{{ t('keys.getSignup') }} ↗</span>
+              </span>
+            </button>
+            <p v-if="!filteredPlatforms.length" class="muted small">{{ t('keys.noPlatformMatch') }}</p>
+          </div>
+          <button class="linklike" @click="customMode = true">{{ t('keys.customPlatform') }}</button>
+        </template>
+        <label>{{ t('keys.platform') }} *<input v-model="vform.platform" :readonly="!customMode" :placeholder="customMode ? t('keys.platformPh') : ''" autocomplete="off" /></label>
+        <p v-if="selectedSignup" class="signup-hint">
+          {{ t('keys.signupHint', { p: vform.platform }) }}
+          <a :href="selectedSignup" target="_blank" rel="noopener noreferrer">{{ selectedSignup }}</a>
+          <button class="linklike" @click="copy(selectedSignup)">{{ t('keys.copy') }}</button>
+        </p>
         <label>{{ t('keys.vendorName') }}<input v-model="vform.name" :placeholder="t('keys.optional')" /></label>
         <label>{{ t('keys.baseUrl') }}<input v-model="vform.base_url" placeholder="https://api.example.com/v1" /></label>
         <label>{{ t('keys.timeoutMs') }}<input v-model.number="vform.timeout_ms" type="number" min="1000" /></label>
@@ -494,4 +528,15 @@ function pct(u: number, cap: number) { if (!cap || cap <= 0) return 0; return Ma
 .disc-item:hover { background: var(--surface-2); }
 .kbadge { margin-left: auto; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
 .kbadge.chat { color: var(--ok); } .kbadge.embedding { color: var(--accent); } .kbadge.audio { color: var(--warn); }
+.pf-search { margin-bottom: 8px; }
+.pf-list { max-height: 42vh; overflow: auto; display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 4px; }
+.pf-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; }
+.pf-item:hover { background: var(--surface-2); }
+.pf-item.on { background: rgba(99,91,255,.14); }
+.pf-name b, .pf-name { font-weight: 550; }
+.pf-meta { display: flex; gap: 8px; align-items: center; }
+.pf-signup { color: var(--brand); font-size: 12px; cursor: pointer; }
+.linklike { background: none; border: 0; color: var(--brand); cursor: pointer; padding: 4px 0; height: auto; }
+.signup-hint { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.signup-hint a { color: var(--brand); word-break: break-all; }
 </style>

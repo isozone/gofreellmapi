@@ -206,6 +206,8 @@ export default {
     clickToHide: '点击隐藏',
     copyFailed: '复制失败，请手动选择复制',
     copiedKey: '密钥已复制到剪贴板',
+    pickPlatformPh: '搜索目录中的厂家…', hasKey: '已有密钥', getSignup: '去取密钥', noPlatformMatch: '没有匹配的厂家', customPlatform: '改为手动输入平台 ID',
+    signupHint: '前往 {p} 注册并获取 API 密钥：',
     addVendor: '添加厂家', vendors: '厂家', noVendor: '暂无厂家，先添加一个。',
     noKeysForVendor: '该厂家还没有密钥，先添加一个。', delVendor: '删除厂家',
     confirmDelVendor: '删除厂家 {p}？会移除其提供方配置（密钥保留）。',

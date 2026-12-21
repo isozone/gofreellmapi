@@ -176,3 +176,6 @@ export async function runFusion(prompt:string, config:FusionConfig) {
   if(!r.ok) throw new Error(data?.error?.message||text)
   return data
 }
+
+export interface CatalogPlatform { platform: string; name: string; models: number; hasKey: boolean; configured: boolean; signupUrl: string }
+export const getPlatforms = () => req<{ platforms: CatalogPlatform[] }>('GET', '/api/platforms')

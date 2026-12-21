@@ -491,3 +491,38 @@ func (s *Server) serveEmbedded(w http.ResponseWriter, r *http.Request) {
 	}
 	_, _ = w.Write(data)
 }
+
+// GET /api/platforms — catalog platforms for the add-vendor picker, each with a
+// display name, model count, existing key/provider flags, and a signup URL.
+func (s *Server) platformsList(w http.ResponseWriter, r *http.Request) {
+	cps, err := s.st.CatalogPlatforms()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	names := map[string]string{}
+	if provs, _ := s.st.ListAllProviders(); provs != nil {
+		for _, p := range provs {
+			if p.Name != "" {
+				names[p.Platform] = p.Name
+			}
+		}
+	}
+	type out struct {
+		Platform   string `json:"platform"`
+		Name       string `json:"name"`
+		Models     int    `json:"models"`
+		HasKey     bool   `json:"hasKey"`
+		Configured bool   `json:"configured"`
+		SignupURL  string `json:"signupUrl"`
+	}
+	list := make([]out, 0, len(cps))
+	for _, c := range cps {
+		name := names[c.Platform]
+		if name == "" {
+			name = c.Platform
+		}
+		list = append(list, out{c.Platform, name, c.Models, c.HasKey, c.Configured, provider.SignupURL(c.Platform)})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"platforms": list})
+}

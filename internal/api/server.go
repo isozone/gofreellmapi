@@ -104,6 +104,7 @@ func (s *Server) Handlers() http.Handler {
 	mux.Handle("POST /api/health/check-all", s.session(s.healthCheckAll))
 	mux.Handle("POST /api/keys/{id}/checkin", s.session(s.keyCheckin))
 	mux.Handle("GET /api/quota-signals", s.session(s.quotaSignals))
+	mux.Handle("GET /api/platforms", s.session(s.platformsList))
 	mux.Handle("GET /api/providers", s.session(s.providersList))
 	mux.Handle("POST /api/providers", s.session(s.providerAdd))
 	mux.Handle("DELETE /api/providers/{id}", s.session(s.providerDelete))

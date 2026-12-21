@@ -206,6 +206,8 @@ export default {
     clickToHide: 'Click to hide',
     copyFailed: 'Copy failed — select and copy manually',
     copiedKey: 'Key copied to clipboard',
+    pickPlatformPh: 'Search catalog platforms…', hasKey: 'has key', getSignup: 'Get key', noPlatformMatch: 'No matching platform', customPlatform: 'Enter a custom platform id instead',
+    signupHint: 'Register at {p} to obtain an API key:',
     addVendor: 'Add vendor', vendors: 'Vendors', noVendor: 'No vendors yet — add one to start.',
     noKeysForVendor: 'No keys for this vendor yet — add one.', delVendor: 'Remove vendor',
     confirmDelVendor: 'Remove vendor {p}? Its provider row is deleted (keys are kept).',

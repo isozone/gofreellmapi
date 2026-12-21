@@ -20,3 +20,7 @@ catalog-signing-pub.pem
 # local screenshot helpers
 web/_cdp.cjs
 web/_cdp.js
+
+# release build artifacts
+release/
+distbin/

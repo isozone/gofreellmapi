@@ -1,0 +1,325 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"gofreellmapi/internal/api"
+	"gofreellmapi/internal/auth"
+	"gofreellmapi/internal/catalog"
+	"gofreellmapi/internal/config"
+	"gofreellmapi/internal/decision"
+	"gofreellmapi/internal/provider"
+	"gofreellmapi/internal/router"
+	"gofreellmapi/internal/search"
+	"gofreellmapi/internal/store"
+)
+
+const banner = "GOFREELLMAPI gateway (Go)"
+
+func main() {
+	cfg := config.Load()
+	log.SetPrefix("[gofreellmapi] ")
+	log.Println(banner, "addr="+cfg.Addr)
+
+	encKey := resolveEncKey(cfg)
+	st, err := store.Open(cfg.DBPath, encKey)
+	if err != nil {
+		log.Fatal("store: ", err)
+	}
+	defer st.DB.Close()
+
+	// Bootstrap admin once (from env), if none exists.
+	bootstrapAdmin(st, cfg)
+	// If still no account, mint a one-time setup code (logged) for the AuthGate.
+	if st.UserCount() == 0 {
+		if _, ok := st.GetSetting("setup_code"); !ok || true {
+			b := make([]byte, 5)
+			_, _ = rand.Read(b)
+			code := strings.ToUpper(hex.EncodeToString(b))
+			_ = st.SetSetting("setup_code", code)
+			log.Printf("no account yet — first-run setup code: %s (enter it in the dashboard if prompted)", code)
+		}
+	}
+
+	reg := provider.NewRegistry()
+	if n, err := buildRegistry(st, reg, cfg); err != nil {
+		log.Println("build providers:", err)
+	} else {
+		log.Printf("providers from DB: %d", n)
+	}
+	if reg.Count() == 0 {
+		log.Println("no providers in DB; falling back to env Agnes")
+		if cfg.AgnesAPIKey != "" {
+			for _, m := range []string{"agnes-3.0-flash", "agnes-2.5-flash"} {
+				reg.Add(provider.NewOpenAICompat("agnes", m, cfg.AgnesBaseURL, cfg.AgnesAPIKey, cfg.UpstreamTimeout, cfg.MaxIdleConns))
+			}
+		}
+	}
+	// reload rebuilds the router's provider set after admin edits to keys,
+	// providers or models (applies without a restart).
+	reload := func() error {
+		_, err := buildRegistry(st, reg, cfg)
+		return err
+	}
+
+	unified, err := st.EnsureUnifiedToken()
+	if err != nil {
+		log.Fatal("unified token: ", err)
+	}
+	log.Printf("unified API token: %s (use as Bearer for /v1/*)", unified)
+
+	sess := auth.NewSessions(12 * time.Hour)
+	rt := router.New(reg, cfg.FirstByteBudget, cfg.RetryBudget)
+	rt.SetCapCheck(func(id int64) bool { return !st.KeyRoutable(id) }) // skip disabled/invalid/over-cap keys
+	rt.SetAttemptBudget(cfg.AttemptBudget)
+
+	catSvc, err := catalog.NewService(st, filepath.Dir(cfg.DBPath))
+	if err != nil {
+		log.Fatal("catalog service: ", err)
+	}
+	log.Println("catalog local public key:", filepath.Join(filepath.Dir(cfg.DBPath), "catalog-signing-pub.pem"))
+
+	apiSrv := api.New(reg, rt, st, sess, unified)
+	apiSrv.SetCatalog(catSvc)
+	apiSrv.SetReload(reload)
+	if cfg.StaticDir != "" {
+		apiSrv.SetStatic(cfg.StaticDir)
+	}
+	apiSrv.SetCache(cfg.CacheEnabled, cfg.CacheTTL, cfg.CacheMaxEntries)
+	// Runtime-toggled settings (from the dashboard) persist in the DB and win at boot.
+	if v, ok := st.GetSetting("cache_enabled"); ok {
+		apiSrv.SetCacheEnabled(v == "1")
+	}
+	if v, ok := st.GetSetting("cache_ttl_sec"); ok {
+		if n, e := strconv.ParseInt(v, 10, 64); e == nil && n > 0 {
+			apiSrv.SetCacheTTLSec(n)
+		}
+	}
+	apiSrv.SetSearch(search.NewClient())
+	apiSrv.SetDecision(decision.NewClient())
+	if cfg.CacheEnabled {
+		log.Printf("response cache enabled (ttl=%s, max=%d)", cfg.CacheTTL, cfg.CacheMaxEntries)
+	}
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           apiSrv.Handlers(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	go func() {
+		log.Printf("listening on %s (providers=%d)", cfg.Addr, reg.Count())
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	}()
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	<-stop
+	log.Println("shutting down...")
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(ctx)
+	log.Println("bye")
+}
+
+// resolveEncKey uses ENCRYPTION_KEY (64 hex) if set, else a file-backed key so
+// encrypted api_keys survive restarts.
+func resolveEncKey(cfg config.Config) []byte {
+	if cfg.EncryptionKey != "" {
+		if b, err := hex.DecodeString(strings.TrimSpace(cfg.EncryptionKey)); err == nil && len(b) == 32 {
+			return b
+		}
+		log.Println("ENCRYPTION_KEY invalid (want 64 hex); using file-backed key")
+	}
+	dir := filepath.Dir(cfg.DBPath)
+	kf := filepath.Join(dir, ".encryption-key")
+	if b, err := os.ReadFile(kf); err == nil {
+		if k, err := hex.DecodeString(strings.TrimSpace(string(b))); err == nil && len(k) == 32 {
+			return k
+		}
+	}
+	k := make([]byte, 32)
+	_, _ = rand.Read(k)
+	_ = os.WriteFile(kf, []byte(hex.EncodeToString(k)+"\n"), 0o600)
+	log.Println("generated encryption key at", kf)
+	return k
+}
+
+func bootstrapAdmin(st *store.Store, cfg config.Config) {
+	if cfg.AdminEmail == "" || cfg.AdminPassword == "" {
+		return
+	}
+	if _, _, ok, _ := st.GetUserByEmail(cfg.AdminEmail); ok {
+		return
+	}
+	hash, err := auth.HashPassword(cfg.AdminPassword)
+	if err != nil {
+		log.Println("admin hash:", err)
+		return
+	}
+	if _, err := st.AddUser(cfg.AdminEmail, hash); err != nil {
+		log.Println("admin create:", err)
+		return
+	}
+	log.Println("bootstrapped admin:", cfg.AdminEmail)
+}
+
+// buildRegistry (re)populates reg from the DB: for every enabled model it
+// registers an OpenAI-compatible provider per enabled key of that model's
+// platform, so the router has real (platform,key,model) candidates. Returns the
+// number of providers registered.
+// resolveOpenAIEndpoint derives the effective base URL + credential for a
+// platform whose key encodes routing info. Cloudflare Workers AI uses an
+// account-scoped OpenAI-compatible endpoint and a "account_id:api_token" key,
+// so the base URL and bearer token are both parsed out of the stored key.
+func resolveOpenAIEndpoint(platform, base, key string) (string, string) {
+	if platform == "cloudflare" {
+		if i := strings.Index(key, ":"); i >= 0 {
+			acc := strings.TrimSpace(key[:i])
+			tok := strings.TrimSpace(key[i+1:])
+			if acc != "" {
+				return "https://api.cloudflare.com/client/v4/accounts/" + acc + "/ai/v1", tok
+			}
+		}
+	}
+	return base, key
+}
+
+func isAnonSentinel(k string) bool {
+	switch strings.TrimSpace(k) {
+	case "", "no-key", "anonymous", "0000000000":
+		return true
+	}
+	return false
+}
+
+func buildRegistry(st *store.Store, reg *provider.Registry, cfg config.Config) (int, error) {
+	reg.Clear()
+	provs, err := st.ListProviders()
+	if err != nil {
+		return 0, err
+	}
+	// platform -> base URL + decrypted keys
+	type pkey struct {
+		plain string
+		id    int64
+		proxy string
+	}
+	type plat struct {
+		base string
+		keys []pkey
+		tm   int
+	}
+	plats := map[string]*plat{}
+	for _, pv := range provs {
+		p := &plat{base: pv.BaseURL, tm: int(pv.TimeoutMS)}
+		keys, _ := st.ListKeys(pv.Platform)
+		for _, k := range keys {
+			if plain, derr := st.DecryptKey(k.ID); derr == nil {
+				proxy, _ := st.GetKeyProxy(k.ID)
+				p.keys = append(p.keys, pkey{plain, k.ID, proxy})
+				if k.BaseURL != "" {
+					p.base = k.BaseURL // per-key base URL wins (region-aware)
+				}
+			}
+		}
+		plats[pv.Platform] = p
+	}
+	n := 0
+	add := func(platform, modelID string) {
+		p := plats[platform]
+		known := provider.Known[platform]
+		base := ""
+		var keys []pkey
+		if p != nil {
+			base = p.base
+			keys = p.keys
+		}
+		if base == "" {
+			base = known.URL // curated OpenAI-compat endpoint for this platform
+		}
+		to := cfg.UpstreamTimeout
+		if p != nil && p.tm > 0 {
+			to = time.Duration(p.tm) * time.Millisecond
+		}
+		if len(keys) > 0 {
+			// A key may itself carry routing info (e.g. cloudflare account_id),
+			// so resolve the effective base per key even when base is empty.
+			added := false
+			for _, key := range keys {
+				// A stored anonymous/sentinel credential is NOT a real key on a
+				// platform that requires one -> not routable (matches Node).
+				if !known.Keyless && isAnonSentinel(key.plain) {
+					continue
+				}
+				eb, cred := resolveOpenAIEndpoint(platform, base, key.plain)
+				if eb == "" {
+					continue // bespoke platform whose key has no endpoint (needs P5 adapter)
+				}
+				reg.Add(provider.NewOpenAICompat(platform, modelID, eb, cred, to, cfg.MaxIdleConns).WithKeyID(key.id).WithProxy(key.proxy))
+				n++
+				added = true
+			}
+			if added {
+				return
+			}
+		}
+		if base == "" || !known.Keyless {
+			return // no endpoint and no key: cannot route
+		}
+		// Known keyless endpoint: route with an empty credential.
+		reg.Add(provider.NewOpenAICompat(platform, modelID, base, "", to, cfg.MaxIdleConns).WithKeyID(0))
+		n++
+	}
+	// Chat: group by model_id so Candidates(model_id) follows the fallback chain
+	// (priority asc within a group); order groups by best intelligence_rank so
+	// 'auto' prefers stronger models.
+	if models, err := st.ListEnabledModels(); err == nil {
+		groups := map[string][]store.ModelRow{}
+		maxRank := map[string]int{}
+		for _, m := range models {
+			groups[m.ModelID] = append(groups[m.ModelID], m)
+			if m.IntelligenceRank > maxRank[m.ModelID] {
+				maxRank[m.ModelID] = m.IntelligenceRank
+			}
+		}
+		ids := make([]string, 0, len(groups))
+		for id := range groups {
+			ids = append(ids, id)
+		}
+		sort.SliceStable(ids, func(i, j int) bool { return maxRank[ids[i]] > maxRank[ids[j]] })
+		for _, id := range ids {
+			g := groups[id]
+			sort.SliceStable(g, func(i, j int) bool { return g[i].Priority < g[j].Priority })
+			for _, m := range g {
+				add(m.Platform, m.ModelID)
+			}
+		}
+	}
+	// Media + embedding models share the adapter (it implements the media
+	// capability interfaces too); keyed by their model id.
+	for _, mod := range []string{"image", "audio", "video", "transcription"} {
+		mm, _ := st.ListEnabledMedia(mod)
+		for _, m := range mm {
+			add(m.Platform, m.ModelID)
+		}
+	}
+	em, _ := st.ListEnabledEmbeddings()
+	for _, m := range em {
+		add(m.Platform, m.ModelID)
+	}
+	return n, nil
+}

@@ -1,0 +1,22 @@
+bin/
+dist/
+node_modules/
+.env
+*.db
+*.db-wal
+*.db-shm
+web/dist/
+# vue-tsc build artifacts (sources are .ts/.vue)
+web/src/**/*.js
+web/src/**/*.vue.js
+web/tsconfig.tsbuildinfo
+# catalog / crypto runtime artifacts (never commit)
+.encryption-key
+catalog.json
+catalog.signature
+catalog-signing-key.pem
+catalog-signing-pub.pem
+
+# local screenshot helpers
+web/_cdp.cjs
+web/_cdp.js

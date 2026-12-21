@@ -1,0 +1,16 @@
+.git
+bin/
+dist/
+**/node_modules/
+web/dist/
+web/node_modules/
+*.db
+*.db-wal
+*.db-shm
+.encryption-key
+catalog.json
+catalog.signature
+catalog-signing-key.pem
+catalog-signing-pub.pem
+.env
+docs/

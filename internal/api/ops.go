@@ -1,0 +1,461 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"gofreellmapi/internal/auth"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"gofreellmapi/internal/provider"
+)
+
+// --- stats ---
+
+func (s *Server) analytics(w http.ResponseWriter, r *http.Request) {
+	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
+	a, err := s.st.Analytics(days)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, a)
+}
+
+func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
+	st, err := s.st.Stats()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	st["providers_live"] = s.reg.Count()
+	writeJSON(w, http.StatusOK, st)
+}
+
+// --- providers ---
+
+func (s *Server) providersList(w http.ResponseWriter, r *http.Request) {
+	ps, err := s.st.ListAllProviders()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"providers": ps})
+}
+
+func (s *Server) providerAdd(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Platform  string `json:"platform"`
+		Name      string `json:"name"`
+		BaseURL   string `json:"base_url"`
+		TimeoutMS int    `json:"timeout_ms"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	if in.Platform == "" {
+		writeErr(w, http.StatusBadRequest, "platform is required")
+		return
+	}
+	name, base := in.Name, in.BaseURL
+	if name == "" {
+		name = in.Platform
+	}
+	if in.TimeoutMS <= 0 {
+		in.TimeoutMS = 60000
+	}
+	if err := s.st.AddProvider(in.Platform, name, base, in.TimeoutMS); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.reloadNow()
+	writeJSON(w, http.StatusCreated, map[string]any{"ok": true})
+}
+
+func idParam(r *http.Request) int64 {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	return id
+}
+func bodyEnabled(r *http.Request) (bool, bool) {
+	var in struct {
+		Enabled *bool `json:"enabled"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&in)
+	if in.Enabled == nil {
+		return false, false
+	}
+	return *in.Enabled, true
+}
+
+func (s *Server) providerDelete(w http.ResponseWriter, r *http.Request) {
+	if err := s.st.DeleteProvider(idParam(r)); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.reloadNow()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) providerToggle(w http.ResponseWriter, r *http.Request) {
+	en, ok := bodyEnabled(r)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "enabled is required")
+		return
+	}
+	if err := s.st.SetProviderEnabled(idParam(r), en); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.reloadNow()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// --- api keys ---
+
+func (s *Server) keysList(w http.ResponseWriter, r *http.Request) {
+	ks, err := s.st.ListKeysAdmin()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"keys": ks})
+}
+
+func (s *Server) keyPatch(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Label             *string `json:"label"`
+		Key               *string `json:"key"`
+		Enabled           *int    `json:"enabled"`
+		MonthlyRequestCap *int    `json:"monthlyRequestCap"`
+		MonthlyTokenCap   *int    `json:"monthlyTokenCap"`
+		Proxy             *string `json:"proxy"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	if err := s.st.UpdateKey(idParam(r), in.Label, in.Key, in.Enabled, in.MonthlyRequestCap, in.MonthlyTokenCap); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if in.Proxy != nil {
+		if err := s.st.SetKeyProxy(idParam(r), *in.Proxy); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	s.reloadNow()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) keyAdd(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Platform          string `json:"platform"`
+		Label             string `json:"label"`
+		APIKey            string `json:"api_key"`
+		Key               string `json:"key"`
+		BaseURL           string `json:"base_url"`
+		BaseURLCamel      string `json:"baseUrl"`
+		MonthlyRequestCap int    `json:"monthlyRequestCap"`
+		MonthlyTokenCap   int    `json:"monthlyTokenCap"`
+		Proxy             string `json:"proxy"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	if in.APIKey == "" {
+		in.APIKey = in.Key
+	}
+	if in.BaseURL == "" {
+		in.BaseURL = in.BaseURLCamel
+	}
+	if in.Platform == "" {
+		writeErr(w, http.StatusBadRequest, "platform is required")
+		return
+	}
+	if in.APIKey == "" && !provider.IsKeyless(in.Platform) {
+		writeErr(w, http.StatusBadRequest, "api_key is required")
+		return
+	}
+	id, err := s.st.AddKey(in.Platform, in.Label, in.APIKey, in.BaseURL)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if in.MonthlyRequestCap > 0 || in.MonthlyTokenCap > 0 {
+		_ = s.st.UpdateKey(id, nil, nil, nil, &in.MonthlyRequestCap, &in.MonthlyTokenCap)
+	}
+	if in.Proxy != "" {
+		_ = s.st.SetKeyProxy(id, in.Proxy)
+	}
+	s.reloadNow()
+	notice := ""
+	if n, _ := s.st.CountModelsForPlatform(in.Platform); n == 0 {
+		notice = "No models are known for this platform yet. Add a catalog source or discover models."
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "notice": notice})
+}
+
+func (s *Server) keyDelete(w http.ResponseWriter, r *http.Request) {
+	if err := s.st.DeleteKey(idParam(r)); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.reloadNow()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) keyToggle(w http.ResponseWriter, r *http.Request) {
+	en, ok := bodyEnabled(r)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "enabled is required")
+		return
+	}
+	if err := s.st.SetKeyEnabled(idParam(r), en); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.reloadNow()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// --- models (admin) ---
+
+func (s *Server) adminModelsList(w http.ResponseWriter, r *http.Request) {
+	ms, err := s.st.ListAllAdminModels()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"models": ms})
+}
+
+func (s *Server) adminModelAdd(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Platform      string `json:"platform"`
+		ModelID       string `json:"model_id"`
+		DisplayName   string `json:"display_name"`
+		ContextWindow int    `json:"context_window"`
+		Priority      int    `json:"priority"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	if in.Platform == "" || in.ModelID == "" {
+		writeErr(w, http.StatusBadRequest, "platform and model_id are required")
+		return
+	}
+	dn := in.DisplayName
+	if dn == "" {
+		dn = in.ModelID
+	}
+	id, err := s.st.AddUserModel(in.Platform, in.ModelID, dn, in.ContextWindow, in.Priority)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.reloadNow()
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+}
+
+func (s *Server) adminModelToggle(w http.ResponseWriter, r *http.Request) {
+	en, ok := bodyEnabled(r)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "enabled is required")
+		return
+	}
+	if err := s.st.SetModelEnabled(idParam(r), en); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.reloadNow()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) adminModelDelete(w http.ResponseWriter, r *http.Request) {
+	if err := s.st.DeleteModel(idParam(r)); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.reloadNow()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
+	n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	rs, err := s.st.ListRequests(n)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"requests": rs})
+}
+
+func (s *Server) reloadProviders(w http.ResponseWriter, r *http.Request) {
+	if s.reload == nil {
+		writeErr(w, http.StatusNotImplemented, "reload unavailable")
+		return
+	}
+	if err := s.reload(); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "providers": s.reg.Count()})
+}
+
+// --- static SPA ---
+
+func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
+	upath := filepath.Clean(r.URL.Path)
+	if upath == "/" || upath == "." {
+		upath = "/index.html"
+	}
+	full := filepath.Join(s.staticDir, upath)
+	// Guard against path traversal outside the static root.
+	if !filepath.IsAbs(full) || (len(full) > len(s.staticDir) && full[:len(s.staticDir)] != filepath.Clean(s.staticDir)) {
+		http.NotFound(w, r)
+		return
+	}
+	// SPA: any path that isn't a real file on disk falls back to index.html
+	// (client-side routes may contain dots, e.g. /models/chat/agnes-3.0-flash).
+	if info, err := os.Stat(full); err != nil || info.IsDir() {
+		http.ServeFile(w, r, filepath.Join(s.staticDir, "index.html"))
+		return
+	}
+	http.ServeFile(w, r, full)
+}
+
+// GET /api/keys/{id}/reveal -> plaintext secret (session-authed; for the admin
+// "copy key" action). Audited implicitly via the session guard.
+func (s *Server) keyReveal(w http.ResponseWriter, r *http.Request) {
+	pt, err := s.st.DecryptKey(idParam(r))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "key not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"key": pt})
+}
+
+// --- keys export / import (aligned to llmfree: password reauth + formats) ---
+
+type exportedKey struct {
+	Platform string `json:"platform"`
+	Label    string `json:"label"`
+	Key      string `json:"key"`
+}
+
+var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]+`)
+
+func csvEsc(v string) string {
+	if strings.ContainsAny(v, ",\"\n") {
+		return `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
+	}
+	return v
+}
+
+// GET /api/keys/export?format=json|env|csv&healthy=1  (x-reauth-password header)
+func (s *Server) keysExport(w http.ResponseWriter, r *http.Request) {
+	_, hash, ok := s.st.GetUserByID(currentUserID(r))
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "invalid or expired session")
+		return
+	}
+	pw := r.Header.Get("x-reauth-password")
+	if pw == "" {
+		writeErr(w, http.StatusUnauthorized, "需要重新输入密码以导出密钥")
+		return
+	}
+	if !auth.VerifyPassword(hash, pw) {
+		writeErr(w, http.StatusForbidden, "密码不正确")
+		return
+	}
+	format := r.URL.Query().Get("format")
+	if format != "env" && format != "csv" {
+		format = "json"
+	}
+	healthyOnly := r.URL.Query().Get("healthy") == "1" || r.URL.Query().Get("healthy") == "true"
+	rows, err := s.st.ListKeysAdmin()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	var out []exportedKey
+	for _, k := range rows {
+		if healthyOnly && k.Status != "healthy" {
+			continue
+		}
+		if plain, derr := s.st.DecryptKey(k.ID); derr == nil {
+			out = append(out, exportedKey{k.Platform, k.Label, plain})
+		}
+	}
+	switch format {
+	case "env":
+		var b strings.Builder
+		b.WriteString("# GOFREELLMAPI keys export\n")
+		for i, k := range out {
+			name := strings.ToUpper(nonAlnum.ReplaceAllString(k.Platform, "_"))
+			b.WriteString(fmt.Sprintf("GOFREE_%s_%d=%s # %s\n", name, i+1, k.Key, k.Label))
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="keys.env"`)
+		_, _ = w.Write([]byte(b.String()))
+	case "csv":
+		var b strings.Builder
+		b.WriteString("platform,label,key\n")
+		for _, k := range out {
+			b.WriteString(fmt.Sprintf("%s,%s,%s\n", csvEsc(k.Platform), csvEsc(k.Label), csvEsc(k.Key)))
+		}
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="keys.csv"`)
+		_, _ = w.Write([]byte(b.String()))
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Disposition", `attachment; filename="keys.json"`)
+		_ = json.NewEncoder(w).Encode(map[string]any{"exported_at": time.Now().UTC().Format("2006-01-02 15:04:05"), "count": len(out), "keys": out})
+	}
+}
+
+// POST /api/keys/import {keys:[{platform,key,label}]}
+func (s *Server) keysImport(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Keys []struct {
+			Platform string `json:"platform"`
+			Key      string `json:"key"`
+			Label    string `json:"label"`
+		} `json:"keys"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	if len(in.Keys) > 5000 {
+		writeErr(w, http.StatusBadRequest, "too many keys")
+		return
+	}
+	imported, skipped := 0, 0
+	var errs []string
+	for i, k := range in.Keys {
+		if strings.TrimSpace(k.Platform) == "" || strings.TrimSpace(k.Key) == "" {
+			skipped++
+			errs = append(errs, fmt.Sprintf("row %d: platform/key 缺失", i+1))
+			continue
+		}
+		if _, err := s.st.AddKey(k.Platform, k.Label, k.Key, ""); err != nil {
+			skipped++
+			errs = append(errs, fmt.Sprintf("row %d: %v", i+1, err))
+			continue
+		}
+		imported++
+	}
+	s.reloadNow()
+	writeJSON(w, http.StatusOK, map[string]any{"imported": imported, "skipped": skipped, "errors": errs})
+}

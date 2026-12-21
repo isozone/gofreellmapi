@@ -50,6 +50,9 @@ func SignupURL(platform string) string { return signupURLs[platform] }
 // fallback when no curated console URL exists — it points at the domain, not a
 // guessed deep path, so it is safe rather than wrong.
 func Homepage(platform string) string {
+	if h, ok := siteHome[platform]; ok {
+		return h
+	}
 	e, ok := Known[platform]
 	if !ok || e.URL == "" {
 		return ""
@@ -89,4 +92,30 @@ func indexByte(s string, b byte) int {
 		}
 	}
 	return -1
+}
+
+// siteHome maps platforms (mostly bespoke gateways not in Known) to their official
+// homepage for the "go register" link. Derived from the providers' documented API hosts.
+var siteHome = map[string]string{
+	"aclide":         "https://aclide.com",
+	"blaze":          "https://blazeapi.org",
+	"blockrun":       "https://blockrun.ai",
+	"clod":           "https://clod.io",
+	"dreamprompting": "https://dreamprompting.com",
+	"freeinference":  "https://freeinference.org",
+	"freemodel":      "https://freemodel.in",
+	"gizmo":          "https://gizmoplatforms.com",
+	"jamai":          "https://jamaibase.com",
+	"kenari":         "https://kenari.id",
+	"kiosapi":        "https://kiosapi.id",
+	"llmtr":          "https://llmtr.com",
+	"logfare":        "https://logfare.ai",
+	"meldport":       "https://meldport.com",
+	"nabh":           "https://nabh.cloud",
+	"router9":        "https://router9.com",
+	"septor":         "https://septorlabs.com",
+	"silvr":          "https://silvrai.net",
+	"simplellm":      "https://simplellm.eu",
+	"waterfall":      "https://getwaterfall.org",
+	"zro":            "https://moonmath.ai",
 }

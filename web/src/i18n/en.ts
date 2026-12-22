@@ -55,6 +55,8 @@ export default {
     language: 'Language',
   },
   common: {
+    notFound: 'This page does not exist.',
+    backHome: 'Back to dashboard',
     signIn: 'Sign in',
     signOut: 'Sign out',
     refresh: 'Refresh',
@@ -260,7 +262,11 @@ export default {
     colPlatform: 'Platform',
   },
   logs: {
-    title: 'Request Logs',
+    title: 'Logs',
+    tabServer: 'Server',
+    tabRequests: 'Requests',
+    searchPh: 'Filter server logs…',
+    serverEmpty: 'No server log lines yet.',
     auto: 'Auto (5s)',
     stop: 'Stop auto',
     total: 'total',
@@ -274,6 +280,8 @@ export default {
     colMs: 'ms',
     colDetail: 'detail',
     empty: 'No requests yet.',
+    range24h: '24h', range7d: '7d', range30d: '30d', range90d: '90d', rangeAll: 'All',
+    byStatus: 'By status', byKey: 'By key',
   },
   settings: {
     title: 'Settings',

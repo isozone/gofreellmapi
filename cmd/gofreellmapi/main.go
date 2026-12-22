@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"gofreellmapi/internal/catalog"
 	"gofreellmapi/internal/config"
 	"gofreellmapi/internal/decision"
+	"gofreellmapi/internal/logx"
 	"gofreellmapi/internal/provider"
 	"gofreellmapi/internal/router"
 	"gofreellmapi/internal/search"
@@ -41,6 +43,18 @@ func main() {
 		log.Fatal("store: ", err)
 	}
 	defer st.DB.Close()
+
+	// P6: dashboard server-log ring. warn/error rows are persisted (via the store)
+	// so they survive a restart; the standard logger is tapped into it so the
+	// dashboard shows the same lines the terminal does.
+	logStore := logx.New(st)
+	log.SetOutput(io.MultiWriter(os.Stderr, logx.NewTap(logStore, "[gofreellmapi] ")))
+	// Backfill the live ring with durable warnings that preceded this restart.
+	if rows, _ := st.ListServerLogs(200); len(rows) > 0 {
+		for i := len(rows) - 1; i >= 0; i-- {
+			logStore.Append(rows[i])
+		}
+	}
 
 	// Bootstrap admin once (from env), if none exists.
 	bootstrapAdmin(st, cfg)
@@ -161,6 +175,7 @@ func main() {
 	if v, ok := st.GetSetting("prompt_compress"); ok && v == "1" {
 		apiSrv.SetPromptCompression(true)
 	}
+	apiSrv.SetLogStore(logStore)
 	apiSrv.SetSearch(search.NewClient())
 	apiSrv.SetDecision(decision.NewClient())
 	// P3: StrategyDecision routing — the decision engine picks the best

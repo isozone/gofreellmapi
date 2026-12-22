@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"gofreellmapi/internal/auth"
+	"gofreellmapi/internal/logx"
 	"io"
 	"io/fs"
 	"mime"
@@ -22,8 +23,23 @@ import (
 // --- stats ---
 
 func (s *Server) analytics(w http.ResponseWriter, r *http.Request) {
-	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
-	a, err := s.st.Analytics(days)
+	q := r.URL.Query()
+	rng := q.Get("range")
+	if rng == "" {
+		// Legacy `days` param: map to the closest range bucket.
+		days, _ := strconv.Atoi(q.Get("days"))
+		switch {
+		case days <= 1:
+			rng = "24h"
+		case days <= 7:
+			rng = "7d"
+		case days <= 30:
+			rng = "30d"
+		default:
+			rng = "90d"
+		}
+	}
+	a, err := s.st.AnalyticsRange(rng)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
@@ -293,14 +309,71 @@ func (s *Server) adminModelDelete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+// logs serves the two log surfaces the dashboard needs.
+//
+//   - mode=requests (default, backwards compatible): the per-request audit trail
+//     from the requests table, newest first.
+//   - mode=server: the live server-log stream (logx ring), polled with a sinceId
+//     cursor. This is what Node's /api/logs exposed; the request log moved behind
+//     the explicit mode so existing clients keep their shape.
 func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
-	n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	q := r.URL.Query()
+	if q.Get("mode") == "server" {
+		s.serverLogs(w, r)
+		return
+	}
+	n, _ := strconv.Atoi(q.Get("limit"))
 	rs, err := s.st.ListRequests(n)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"requests": rs})
+}
+
+// serverLogs answers the dashboard's polling log viewer.
+//
+// Contract: the client keeps the nextId it was handed and sends it back as
+// sinceId. A caller that is already caught up gets an empty entries list for the
+// cost of one comparison, and nextId advances even when every match was
+// filtered out so the same tail is never re-scanned.
+func (s *Server) serverLogs(w http.ResponseWriter, r *http.Request) {
+	if s.logStore == nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"entries": []logx.Entry{}, "nextId": 0,
+			"counts": map[string]int64{}, "dropped": 0, "available": false,
+		})
+		return
+	}
+	q := logx.Query{
+		Search:   r.URL.Query().Get("q"),
+		Provider: r.URL.Query().Get("provider"),
+	}
+	q.SinceID, _ = strconv.ParseInt(r.URL.Query().Get("sinceId"), 10, 64)
+	q.Limit, _ = strconv.Atoi(r.URL.Query().Get("limit"))
+	if raw := r.URL.Query().Get("levels"); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				q.Levels = append(q.Levels, p)
+			}
+		}
+	}
+	entries, nextID := s.logStore.Query(q)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"entries":   entries,
+		"nextId":    nextID,
+		"counts":    s.logStore.Counts(),
+		"dropped":   s.logStore.Dropped(),
+		"available": true,
+	})
+}
+
+// clearServerLogs empties the live ring (the durable warn/error rows stay).
+func (s *Server) clearServerLogs(w http.ResponseWriter, _ *http.Request) {
+	if s.logStore != nil {
+		s.logStore.Clear()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) reloadProviders(w http.ResponseWriter, r *http.Request) {

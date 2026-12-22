@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"gofreellmapi/internal/logx"
 	"gofreellmapi/internal/provider"
 	"gofreellmapi/internal/store"
 )
@@ -39,6 +40,9 @@ func (s *Server) completions(w http.ResponseWriter, r *http.Request) {
 			resp, err := p.Chat(r.Context(), withModel(req, p.ModelID()))
 			if err != nil {
 				s.rt.Bench(p.Platform(), 15*time.Second)
+				if s.logStore != nil {
+					s.logStore.Append(logx.Entry{Level: "warn", Source: "routing", Provider: p.Platform(), Model: req.Model, Message: "completions bench: " + err.Error()})
+				}
 				continue
 			}
 			text, finish := "", "stop"

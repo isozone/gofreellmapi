@@ -178,5 +178,44 @@ export async function runFusion(prompt:string, config:FusionConfig) {
   return data
 }
 
+
+// --- P6: dashboard parity ---
+// Server-log stream: the dashboard polls /api/logs?mode=server with a sinceId
+// cursor. The client keeps nextId and sends it back; a caught-up poll returns
+// empty entries for the cost of one comparison.
+export interface ServerLogEntry {
+	id: number; ts: string; level: string
+	source?: string; provider?: string; model?: string; event?: string; requestId?: string
+	message: string
+}
+export interface ServerLogPage {
+	entries: ServerLogEntry[]
+	nextId: number
+	counts: Record<string, number>
+	dropped: number
+	available: boolean
+}
+export const serverLogs = (sinceId: number, q?: { levels?: string[]; provider?: string; search?: string; limit?: number }) => {
+	const p = new URLSearchParams({ mode: 'server', sinceId: String(sinceId) })
+	if (q?.levels?.length) p.set('levels', q.levels.join(','))
+	if (q?.provider) p.set('provider', q.provider)
+	if (q?.search) p.set('q', q.search)
+	if (q?.limit) p.set('limit', String(q.limit))
+	return req<ServerLogPage>('GET', `/api/logs?${p.toString()}`)
+}
+export const clearServerLogs = () => req<{ ok: boolean }>('DELETE', '/api/logs')
+
+// Range analytics: 24h/7d/30d/90d/all with by_status + by_key breakdowns.
+export type AnalyticsRange = '24h' | '7d' | '30d' | '90d' | 'all'
+export interface RangeAnalytics {
+	range: string
+	daily: AnalyticsDaily[]
+	by_platform: { platform: string; requests: number; tokens: number; avg_latency_ms: number }[]
+	top_models: { platform: string; model: string; requests: number; tokens: number }[]
+	by_status: { status: string; requests: number; tokens: number }[]
+	by_key: { key_id: number; platform: string; label: string; requests: number; tokens: number }[]
+	total: { requests: number; ok: number; fail: number; tokens: number }
+}
+export const analyticsRange = (range: AnalyticsRange) => req<RangeAnalytics>('GET', `/api/analytics?range=${encodeURIComponent(range)}`)
 export interface CatalogPlatform { platform: string; name: string; models: number; hasKey: boolean; configured: boolean; signupUrl: string }
 export const getPlatforms = () => req<{ platforms: CatalogPlatform[] }>('GET', '/api/platforms')

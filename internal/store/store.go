@@ -161,6 +161,15 @@ func (s *Store) migrate() error {
 			priority INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
 			UNIQUE(profile_id, model_db_id));`,
 		`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+		// Server-log persistence: only warn/error rows are durable. The id is
+		// assigned by the logx ring, not by SQLite, so it is NOT an autoincrement.
+		`CREATE TABLE IF NOT EXISTS server_logs (
+			id INTEGER NOT NULL, ts TEXT NOT NULL, level TEXT NOT NULL,
+			source TEXT NOT NULL DEFAULT '', provider TEXT NOT NULL DEFAULT '',
+			model TEXT NOT NULL DEFAULT '', event TEXT NOT NULL DEFAULT '',
+			request_id TEXT NOT NULL DEFAULT '', message TEXT NOT NULL,
+			PRIMARY KEY(id));`,
+		`CREATE INDEX IF NOT EXISTS idx_server_logs_level ON server_logs(level);`,
 	} {
 		if _, err := s.DB.Exec(q); err != nil {
 			return fmt.Errorf("migrate: %w", err)

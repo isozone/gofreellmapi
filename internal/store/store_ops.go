@@ -223,6 +223,133 @@ func (s *Store) ListRequests(limit int) ([]RequestRow, error) {
 
 // Analytics returns a dashboard summary over the last `days` UTC days: a daily
 // series (requests/ok/fail/tokens), by-platform and top-model breakdowns.
+// AnalyticsRange is the range-aware analytics query (P6 dashboard parity).
+// Range: "24h"|"7d"|"30d"|"90d"|"all". "all" has no cutoff (full history).
+func (s *Store) AnalyticsRange(rng string) (map[string]any, error) {
+	var cutoff string
+	switch rng {
+	case "", "7d":
+		cutoff = cutoffUTC(7)
+	case "24h":
+		cutoff = cutoffUTC(1)
+	case "30d":
+		cutoff = cutoffUTC(30)
+	case "90d":
+		cutoff = cutoffUTC(90)
+	case "all":
+		cutoff = "" // no WHERE clause; full history
+	default:
+		cutoff = cutoffUTC(7)
+	}
+
+	out := map[string]any{"range": rng, "daily": []any{}, "by_platform": []any{}, "top_models": []any{}, "by_status": []any{}, "by_key": []any{}}
+	where := ""
+	args := []any{}
+	if cutoff != "" {
+		where = "WHERE created_at >= ?"
+		args = append(args, cutoff)
+	}
+	// The by-key query JOINs api_keys, which carries its own created_at; qualify
+	// the column on `requests` or SQLite reports an ambiguous column name.
+	whereR := ""
+	argsR := []any{}
+	if cutoff != "" {
+		whereR = "WHERE r.created_at >= ?"
+		argsR = append(argsR, cutoff)
+	}
+
+	if rows, err := s.DB.Query("SELECT substr(created_at,1,10) d, COUNT(*), COALESCE(SUM(status='ok'),0), COALESCE(SUM(status<>'ok'),0), COALESCE(SUM(input_tokens+output_tokens),0) FROM requests "+where+" GROUP BY d ORDER BY d", args...); err == nil {
+		var daily []any
+		for rows.Next() {
+			var d string
+			var total, ok, fail, tok int64
+			if rows.Scan(&d, &total, &ok, &fail, &tok) == nil {
+				daily = append(daily, map[string]any{"date": d, "requests": total, "ok": ok, "fail": fail, "tokens": tok})
+			}
+		}
+		rows.Close()
+		if daily != nil {
+			out["daily"] = daily
+		}
+	}
+
+	if pr, err := s.DB.Query("SELECT platform, COUNT(*), COALESCE(SUM(input_tokens+output_tokens),0), COALESCE(AVG(latency_ms),0) FROM requests "+where+" AND platform<>'' GROUP BY platform ORDER BY COUNT(*) DESC LIMIT 15", args...); err == nil {
+		var per []any
+		for pr.Next() {
+			var p string
+			var c, tok int64
+			var avg float64
+			if pr.Scan(&p, &c, &tok, &avg) == nil {
+				per = append(per, map[string]any{"platform": p, "requests": c, "tokens": tok, "avg_latency_ms": int(avg)})
+			}
+		}
+		pr.Close()
+		if per != nil {
+			out["by_platform"] = per
+		}
+	}
+
+	if mr, err := s.DB.Query("SELECT platform, model_id, COUNT(*), COALESCE(SUM(input_tokens+output_tokens),0) FROM requests "+where+" AND model_id<>'' GROUP BY platform, model_id ORDER BY COUNT(*) DESC LIMIT 15", args...); err == nil {
+		var top []any
+		for mr.Next() {
+			var p, m string
+			var c, tok int64
+			if mr.Scan(&p, &m, &c, &tok) == nil {
+				top = append(top, map[string]any{"platform": p, "model": m, "requests": c, "tokens": tok})
+			}
+		}
+		mr.Close()
+		if top != nil {
+			out["top_models"] = top
+		}
+	}
+
+	if sr, err := s.DB.Query("SELECT status, COUNT(*), COALESCE(SUM(input_tokens+output_tokens),0) FROM requests "+where+" GROUP BY status ORDER BY COUNT(*) DESC", args...); err == nil {
+		var st []any
+		for sr.Next() {
+			var s2 string
+			var c, tok int64
+			if sr.Scan(&s2, &c, &tok) == nil {
+				st = append(st, map[string]any{"status": s2, "requests": c, "tokens": tok})
+			}
+		}
+		sr.Close()
+		if st != nil {
+			out["by_status"] = st
+		}
+	}
+
+	if kr, err := s.DB.Query("SELECT k.platform, COALESCE(k.label,'') label, k.id, COUNT(*) reqs, COALESCE(SUM(r.input_tokens+r.output_tokens),0) tokens FROM requests r LEFT JOIN api_keys k ON r.key_id=k.id "+whereR+" GROUP BY k.id ORDER BY COUNT(*) DESC LIMIT 10", argsR...); err == nil {
+		var bk []any
+		for kr.Next() {
+			var p, label string
+			var id int64
+			var c, tok int64
+			if kr.Scan(&p, &label, &id, &c, &tok) == nil {
+				bk = append(bk, map[string]any{"key_id": id, "platform": p, "label": label, "requests": c, "tokens": tok})
+			}
+		}
+		kr.Close()
+		if bk != nil {
+			out["by_key"] = bk
+		}
+	}
+
+	var t, ok, fail int64
+	var tok int64
+	q := "SELECT COUNT(*), COALESCE(SUM(status='ok'),0), COALESCE(SUM(status<>'ok'),0), COALESCE(SUM(input_tokens+output_tokens),0) FROM requests"
+	var args2 []any
+	if cutoff != "" {
+		q += " WHERE created_at >= ?"
+		args2 = append(args2, cutoff)
+	}
+	_ = s.DB.QueryRow(q, args2...).Scan(&t, &ok, &fail, &tok)
+	out["total"] = map[string]any{"requests": t, "ok": ok, "fail": fail, "tokens": tok}
+
+	return out, nil
+}
+
+
 func (s *Store) Analytics(days int) (map[string]any, error) {
 	if days <= 0 || days > 90 {
 		days = 7

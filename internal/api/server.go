@@ -14,6 +14,7 @@ import (
 	"gofreellmapi/internal/auth"
 	"gofreellmapi/internal/catalog"
 	"gofreellmapi/internal/decision"
+	"gofreellmapi/internal/logx"
 	"gofreellmapi/internal/provider"
 	"gofreellmapi/internal/router"
 	"gofreellmapi/internal/search"
@@ -38,6 +39,7 @@ type Server struct {
 	rateTracker  *store.RateLimitTracker
 	stickyOn     bool // P3: sticky session routing enabled
 	compressOn   bool // P3: prompt compression enabled
+	logStore     *logx.Store // P6: dashboard server-log stream
 }
 
 func New(reg *provider.Registry, rt *router.Router, st *store.Store, sess *auth.Sessions, unified string) *Server {
@@ -48,6 +50,9 @@ func New(reg *provider.Registry, rt *router.Router, st *store.Store, sess *auth.
 
 // SetRateTracker replaces the default rate tracker (used in tests).
 func (s *Server) SetRateTracker(t *store.RateLimitTracker) { s.rateTracker = t }
+
+// SetLogStore installs the server-log ring that backs GET /api/logs?mode=server.
+func (s *Server) SetLogStore(l *logx.Store) { s.logStore = l }
 
 // SetStickyRouting enables/disables sticky session routing.
 func (s *Server) SetStickyRouting(on bool) { s.stickyOn = on }
@@ -116,6 +121,7 @@ func (s *Server) Handlers() http.Handler {
 	mux.Handle("GET /api/stats", s.session(s.stats))
 	mux.Handle("GET /api/analytics", s.session(s.analytics))
 	mux.Handle("GET /api/logs", s.session(s.logs))
+	mux.Handle("DELETE /api/logs", s.session(s.clearServerLogs))
 	mux.Handle("GET /api/health", s.session(s.healthKeys))
 	mux.Handle("POST /api/health/check-all", s.session(s.healthCheckAll))
 	mux.Handle("POST /api/keys/{id}/checkin", s.session(s.keyCheckin))
@@ -456,6 +462,9 @@ func (s *Server) nonStream(ctx context.Context, w http.ResponseWriter, cands []p
 		if err != nil {
 			lastErr = err.Error()
 			s.rt.Bench(p.Platform(), 15*time.Second)
+			if s.logStore != nil {
+				s.logStore.Append(logx.Entry{Level: "warn", Source: "routing", Provider: p.Platform(), Model: req.Model, Message: "provider bench: " + truncate(lastErr, 200)})
+			}
 			continue
 		}
 		totalTokens := 0
@@ -616,6 +625,14 @@ func (s *Server) stream(ctx context.Context, w http.ResponseWriter, cands []prov
 	writeSSErr(w, flusher, "no provider produced a first byte within budget")
 	_ = s.st.LogRequest(store.RequestLog{ModelID: req.Model, Status: "error", Error: "no first byte within budget", LatencyMS: time.Since(start).Milliseconds()})
 }
+// truncate caps a log message for the dashboard ring.
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
+}
+
 func writeSSErr(w http.ResponseWriter, f http.Flusher, msg string) {
 	b, _ := json.Marshal(map[string]any{"error": map[string]any{"message": msg, "type": "server_error"}})
 	_, _ = w.Write([]byte("data: " + string(b) + "\n\n"))

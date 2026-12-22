@@ -11,6 +11,7 @@ import ModelDetail from './views/ModelDetail.vue'
 import FallbackPage from './views/FallbackPage.vue'
 import Fusion from './views/Fusion.vue'
 import Signals from './views/Signals.vue'
+import NotFound from './views/NotFound.vue'
 
 const ws = (kind: string) => ({ component: ModelsWorkspace, props: { kind } })
 
@@ -38,6 +39,7 @@ export const router = createRouter({
     { path: '/catalog', name: 'catalog', component: CatalogSources },
     { path: '/profiles', name: 'profiles', component: Profiles },
     { path: '/settings', name: 'settings', component: Settings },
-    
+    { path: '/:catchAll', name: 'not-found', component: NotFound },
+
   ],
 })

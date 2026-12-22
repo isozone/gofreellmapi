@@ -20,6 +20,7 @@ type Puter struct {
 	keyID    int64
 	timeout  time.Duration
 	http     *http.Client
+	base     string
 }
 
 const puterBase = "https://api.puter.com"
@@ -27,24 +28,28 @@ const puterBase = "https://api.puter.com"
 func NewPuter(platform, modelID, apiKey string, timeout time.Duration) *Puter {
 	return &Puter{
 		platform: platform, modelID: modelID, apiKey: apiKey, timeout: timeout,
-		http: &http.Client{},
+		http: newAdapterClient(timeout),
+		base: puterBase,
 	}
 }
 
-func (p *Puter) Platform() string { return p.platform }
-func (p *Puter) ModelID() string  { return p.modelID }
-func (p *Puter) KeyID() int64     { return p.keyID }
+// WithTestBase overrides the upstream base URL (used by tests).
+func (p *Puter) WithTestBase(u string) *Puter { p.base = u; return p }
+
+func (p *Puter) Platform() string          { return p.platform }
+func (p *Puter) ModelID() string           { return p.modelID }
+func (p *Puter) KeyID() int64              { return p.keyID }
 func (p *Puter) WithKeyID(id int64) *Puter { p.keyID = id; return p }
 
 // — Wire types —
 
 type puterEvent struct {
-	Type        string    `json:"type"`
-	Content     *string   `json:"content,omitempty"`
-	Delta       *string   `json:"delta,omitempty"`
-	Usage       *Usage    `json:"usage,omitempty"`
-	FinishReason string   `json:"finish_reason,omitempty"`
-	Text        string    `json:"text,omitempty"`
+	Type         string  `json:"type"`
+	Content      *string `json:"content,omitempty"`
+	Delta        *string `json:"delta,omitempty"`
+	Usage        *Usage  `json:"usage,omitempty"`
+	FinishReason string  `json:"finish_reason,omitempty"`
+	Text         string  `json:"text,omitempty"`
 }
 
 func (p *Puter) buildBody(req *ChatRequest) []byte {
@@ -83,7 +88,7 @@ func toPuterMessages(messages []ChatMessage) []map[string]any {
 // — Chat —
 
 func (p *Puter) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, puterBase+"/drivers/call", bytes.NewReader(p.buildBody(req)))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, p.base+"/drivers/call", bytes.NewReader(p.buildBody(req)))
 	if err != nil {
 		return nil, err
 	}
@@ -92,8 +97,7 @@ func (p *Puter) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, erro
 		httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
 	}
 
-	client := &http.Client{Timeout: p.timeout}
-	resp, err := client.Do(httpReq)
+	resp, err := p.http.Do(httpReq)
 	if err != nil {
 		return nil, err
 	}
@@ -123,8 +127,8 @@ func puterToChatResponse(pr map[string]any, modelID string) *ChatResponse {
 	if data != nil {
 		if text, ok := data["text"].(string); ok {
 			out.Choices = append(out.Choices, ChatChoice{
-				Index: 0,
-				Message: ChatMessage{Role: "assistant", Content: text},
+				Index:        0,
+				Message:      ChatMessage{Role: "assistant", Content: text},
 				FinishReason: "stop",
 			})
 		}
@@ -146,8 +150,8 @@ func puterToChatResponse(pr map[string]any, modelID string) *ChatResponse {
 	}
 	if len(out.Choices) == 0 {
 		out.Choices = append(out.Choices, ChatChoice{
-			Index: 0,
-			Message: ChatMessage{Role: "assistant", Content: ""},
+			Index:        0,
+			Message:      ChatMessage{Role: "assistant", Content: ""},
 			FinishReason: "stop",
 		})
 	}
@@ -157,7 +161,7 @@ func puterToChatResponse(pr map[string]any, modelID string) *ChatResponse {
 // — Stream —
 
 func (p *Puter) Stream(ctx context.Context, req *ChatRequest, onChunk func(data string) error) error {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, puterBase+"/drivers/call", bytes.NewReader(p.buildBody(req)))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, p.base+"/drivers/call", bytes.NewReader(p.buildBody(req)))
 	if err != nil {
 		return err
 	}
@@ -167,12 +171,16 @@ func (p *Puter) Stream(ctx context.Context, req *ChatRequest, onChunk func(data 
 		httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
 	}
 
-	client := &http.Client{Timeout: p.timeout}
-	resp, err := client.Do(httpReq)
+	resp, err := p.http.Do(httpReq)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("puter: HTTP %d: %s", resp.StatusCode, snippet(b))
+	}
 
 	dec := json.NewDecoder(resp.Body)
 	emittedFinish := false

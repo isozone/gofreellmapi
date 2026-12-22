@@ -3,6 +3,20 @@
 Format: [Keep a Changelog](https://keepachangelog.com) + [semantic versioning](https://semver.org).
 Gateway version is injected at build time (`-ldflags -X main.version=…`); the `-version` flag prints it.
 
+## [0.0.3] — upcoming
+
+### Added
+- Shared fake-upstream test harness (`internal/provider/fakeupstream_test.go`) for httptest-based adapter tests: `newFakeUpstream` records path, query, headers and body; `writeJSONResponse` writes a JSON response with a given status. All new tests run fully offline against in-process servers.
+- `internal/provider/httpclient.go`: `sharedTransport` (pooled connections, TLS 1.2 minimum, HTTP/2 enabled) + `newAdapterClient(timeout)` — a single shared `http.Client` factory for all bespoke adapters, replacing per-call `&http.Client{}` that opened and discarded transports on every request.
+- Per-adapter chat-path test coverage: aclide (success, HTTP error, API code error, decode error, stream success/no-finish/context-cancel), jamai, puter, sail, google (5-platform SSE `?alt=sse` stream), openai-compat (success, stream, context-cancel, timeout) — provider package statement coverage raised from ~9% to 66%.
+
+### Changed
+- Bespoke adapters (`aclide`, `google`, `puter`, `sail`, `hfspaces`) now hold an adapter-scoped `*http.Client` field (`s.http`, `g.http`, etc.) instead of creating a new `&http.Client{}` per call. Sail's long-poll client reuses the same instance. `google.go` retains its dedicated 30 s image-fetch client (correct — it is bounded by image size, not by the adapter timeout).
+- `WithTestBase(u string)` added to `Aclide`, `Jamai`, `Puter`, `Sail` and `Google` so unit tests can redirect every adapter to an in-process httptest server without touching the real base URL.
+
+### Fixed
+- `puter.go` `Stream`: added a missing `resp.StatusCode >= 400` guard — 4xx/5xx responses were previously treated as normal SSE and silently returned a truncated stream instead of an error.
+
 ## [0.0.4] — upcoming
 
 ### Added
@@ -17,23 +31,6 @@ Gateway version is injected at build time (`-ldflags -X main.version=…`); the 
 ### Fixed
 - `serveStatic` 404'd every page: the path-traversal guard required an absolute prefix, but the default `StaticDir` is relative (`web/dist`), so the single-binary gateway returned 404 for `/` and every route. `SetStatic` now resolves the directory to an absolute path.
 - `vue-tsc` build now runs `--noEmit` (tsconfig sets `noEmit`), so the `web/src/**/*.js` build artifacts that kept reappearing next to the `.vue`/`.ts` sources no longer regenerate.
-
-## [0.0.3]
-
-### Added
-- `internal/auth` now has unit test coverage (bcrypt round-trip, session lifecycle, token uniqueness, Bearer/APIKey parsing).
-- `Sessions.GC` + an hourly GC loop in the gateway so the in-memory session map does not grow unbounded on a long-lived process.
-- `auth.SecureEqual` (constant-time compare) used for reset-code matching.
-
-### Changed / Security
-- Login burns comparable CPU on the unknown-account path (`auth.BurnPasswordCheck`) so response timing does not disclose which email addresses exist (user enumeration).
-- I18n narrowed from 15 locales to 10 genuinely-translated ones: **en, zh-CN, es, fr, de, ja, ru, ko, ar, he**. Removed the thin stubs `it, nl, pl, tr, pt-BR` (landing-copy only — everything else silently fell back to English).
-
-### Removed
-- Locales `it`, `nl`, `pl`, `tr`, `pt-BR`.
-
-### Fixed
-- Vite dev server now proxies `/api` → `:8080` alongside `/v1` and `/healthz`, so SPA auth calls no longer 404 in dev mode.
 
 ## [0.0.2]
 

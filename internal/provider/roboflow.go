@@ -19,9 +19,9 @@ func NewRoboflow(platform, modelID, key string, timeout time.Duration) *Roboflow
 	return &Roboflow{platform: platform, modelID: modelID, apiKey: key, timeout: timeout}
 }
 
-func (r *Roboflow) Platform() string { return r.platform }
-func (r *Roboflow) ModelID() string  { return r.modelID }
-func (r *Roboflow) KeyID() int64     { return r.keyID }
+func (r *Roboflow) Platform() string             { return r.platform }
+func (r *Roboflow) ModelID() string              { return r.modelID }
+func (r *Roboflow) KeyID() int64                 { return r.keyID }
 func (r *Roboflow) WithKeyID(id int64) *Roboflow { r.keyID = id; return r }
 
 func (r *Roboflow) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, error) {

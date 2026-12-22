@@ -32,9 +32,9 @@ func ParseSpeechFlowCredentials(value string) (keyID, keySecret string, ok bool)
 	return value[:i], value[i+1:], true
 }
 
-func (s *SpeechFlow) Platform() string { return s.platform }
-func (s *SpeechFlow) ModelID() string  { return s.modelID }
-func (s *SpeechFlow) KeyID() int64     { return s.keyID }
+func (s *SpeechFlow) Platform() string               { return s.platform }
+func (s *SpeechFlow) ModelID() string                { return s.modelID }
+func (s *SpeechFlow) KeyID() int64                   { return s.keyID }
 func (s *SpeechFlow) WithKeyID(id int64) *SpeechFlow { s.keyID = id; return s }
 
 func (s *SpeechFlow) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, error) {

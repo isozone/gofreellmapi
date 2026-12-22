@@ -21,6 +21,7 @@ type Aclide struct {
 	keyID    int64
 	timeout  time.Duration
 	http     *http.Client
+	base     string
 }
 
 const aclideBase = "https://aclide.com/v1"
@@ -29,32 +30,36 @@ func NewAclide(platform, modelID, apiKey string, timeout time.Duration) *Aclide 
 	return &Aclide{
 		platform: platform, modelID: modelID, apiKey: apiKey, timeout: timeout,
 		http: &http.Client{},
+		base: aclideBase,
 	}
 }
 
-func (a *Aclide) Platform() string { return a.platform }
-func (a *Aclide) ModelID() string  { return a.modelID }
-func (a *Aclide) KeyID() int64     { return a.keyID }
+func (a *Aclide) Platform() string           { return a.platform }
+func (a *Aclide) ModelID() string            { return a.modelID }
+func (a *Aclide) KeyID() int64               { return a.keyID }
 func (a *Aclide) WithKeyID(id int64) *Aclide { a.keyID = id; return a }
+
+// WithTestBase overrides the upstream base URL (used by tests).
+func (a *Aclide) WithTestBase(u string) *Aclide { a.base = u; return a }
 
 // — Wire types —
 
 type aclideRespItem struct {
-	Type      string            `json:"type,omitempty"`
-	CallID    string            `json:"call_id,omitempty"`
-	Name      string            `json:"name,omitempty"`
-	Arguments string            `json:"arguments,omitempty"`
-	Content   []map[string]any  `json:"content,omitempty"`
-	Summary   []map[string]any  `json:"summary,omitempty"`
+	Type      string           `json:"type,omitempty"`
+	CallID    string           `json:"call_id,omitempty"`
+	Name      string           `json:"name,omitempty"`
+	Arguments string           `json:"arguments,omitempty"`
+	Content   []map[string]any `json:"content,omitempty"`
+	Summary   []map[string]any `json:"summary,omitempty"`
 }
 
 type aclideResponse struct {
-	ID          string        `json:"id,omitempty"`
-	Model       string        `json:"model,omitempty"`
-	CreatedAt   int64         `json:"created_at,omitempty"`
-	Status      string        `json:"status,omitempty"`
-	Output      []aclideRespItem `json:"output,omitempty"`
-	Error       *struct {
+	ID        string           `json:"id,omitempty"`
+	Model     string           `json:"model,omitempty"`
+	CreatedAt int64            `json:"created_at,omitempty"`
+	Status    string           `json:"status,omitempty"`
+	Output    []aclideRespItem `json:"output,omitempty"`
+	Error     *struct {
 		Message string `json:"message"`
 	} `json:"error,omitempty"`
 	IncompleteDetails *struct {
@@ -93,9 +98,9 @@ func aclideInputItems(messages []ChatMessage) []map[string]any {
 
 func (a *Aclide) buildBody(req *ChatRequest) map[string]any {
 	body := map[string]any{
-		"model":   a.modelID,
-		"input":   aclideInputItems(req.Messages),
-		"stream":  false,
+		"model":  a.modelID,
+		"input":  aclideInputItems(req.Messages),
+		"stream": false,
 	}
 	if req.MaxTokens > 0 {
 		body["max_output_tokens"] = req.MaxTokens
@@ -113,15 +118,14 @@ func (a *Aclide) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, err
 	if err != nil {
 		return nil, err
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, aclideBase+"/responses", bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.base+"/responses", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+a.apiKey)
 
-	client := &http.Client{Timeout: a.timeout}
-	resp, err := client.Do(httpReq)
+	resp, err := a.http.Do(httpReq)
 	if err != nil {
 		return nil, err
 	}
@@ -187,15 +191,14 @@ func (a *Aclide) Stream(ctx context.Context, req *ChatRequest, onChunk func(data
 	if err != nil {
 		return err
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, aclideBase+"/responses", bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.base+"/responses", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+a.apiKey)
 
-	client := &http.Client{Timeout: a.timeout}
-	resp, err := client.Do(httpReq)
+	resp, err := a.http.Do(httpReq)
 	if err != nil {
 		return err
 	}
@@ -211,11 +214,11 @@ func (a *Aclide) Stream(ctx context.Context, req *ChatRequest, onChunk func(data
 		default:
 		}
 		var chunk struct {
-			Type   string  `json:"type"`
-			Delta  *struct {
+			Type  string `json:"type"`
+			Delta *struct {
 				Content *string `json:"content,omitempty"`
 			} `json:"delta,omitempty"`
-			Item   *struct {
+			Item *struct {
 				Type string `json:"type"`
 			} `json:"item,omitempty"`
 			FinishReason string `json:"finish_reason,omitempty"`

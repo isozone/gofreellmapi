@@ -31,13 +31,13 @@ func NewHFSpaces(platform, modelID, baseURL, apiKey string, timeout time.Duratio
 	return &HFSpaces{
 		platform: platform, modelID: modelID, baseURL: strings.TrimRight(baseURL, "/"),
 		apiKey: apiKey, timeout: timeout,
-		http: &http.Client{},
+		http: newAdapterClient(timeout),
 	}
 }
 
-func (h *HFSpaces) Platform() string { return h.platform }
-func (h *HFSpaces) ModelID() string  { return h.modelID }
-func (h *HFSpaces) KeyID() int64     { return h.keyID }
+func (h *HFSpaces) Platform() string             { return h.platform }
+func (h *HFSpaces) ModelID() string              { return h.modelID }
+func (h *HFSpaces) KeyID() int64                 { return h.keyID }
 func (h *HFSpaces) WithKeyID(id int64) *HFSpaces { h.keyID = id; return h }
 
 // Chat and Stream are not supported by HF Spaces.
@@ -68,8 +68,7 @@ func (h *HFSpaces) GenerateImage(ctx context.Context, req *ImageRequest) (*Image
 	if h.apiKey != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+h.apiKey)
 	}
-	client := &http.Client{Timeout: h.timeout}
-	resp, err := client.Do(httpReq)
+	resp, err := h.http.Do(httpReq)
 	if err != nil {
 		return nil, err
 	}
@@ -112,8 +111,7 @@ func (h *HFSpaces) CreateVideo(ctx context.Context, req *VideoRequest) (*VideoJo
 	if h.apiKey != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+h.apiKey)
 	}
-	client := &http.Client{Timeout: h.timeout}
-	resp, err := client.Do(httpReq)
+	resp, err := h.http.Do(httpReq)
 	if err != nil {
 		return nil, err
 	}
@@ -137,8 +135,7 @@ func (h *HFSpaces) PollVideo(ctx context.Context, id string) (*VideoJob, error) 
 	if h.apiKey != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+h.apiKey)
 	}
-	client := &http.Client{Timeout: h.timeout}
-	resp, err := client.Do(httpReq)
+	resp, err := h.http.Do(httpReq)
 	if err != nil {
 		return nil, err
 	}

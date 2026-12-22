@@ -27,4 +27,3 @@ func sseScan(body io.Reader, onChunk func(data string) error) error {
 	}
 	return sc.Err()
 }
-

@@ -21,6 +21,7 @@ type Sail struct {
 	timeout   time.Duration
 	pollEvery time.Duration
 	http      *http.Client
+	base      string
 }
 
 const sailBase = "https://api.sailresearch.com/v1"
@@ -32,13 +33,17 @@ func NewSail(platform, modelID, apiKey string, timeout time.Duration) *Sail {
 		apiKey:    apiKey,
 		timeout:   timeout,
 		pollEvery: time.Second,
-		http:      &http.Client{},
+		http:      newAdapterClient(timeout),
+		base:      sailBase,
 	}
 }
 
-func (s *Sail) Platform() string { return s.platform }
-func (s *Sail) ModelID() string  { return s.modelID }
-func (s *Sail) KeyID() int64     { return s.keyID }
+// WithTestBase overrides the upstream base URL (used by tests).
+func (s *Sail) WithTestBase(u string) *Sail { s.base = u; return s }
+
+func (s *Sail) Platform() string         { return s.platform }
+func (s *Sail) ModelID() string          { return s.modelID }
+func (s *Sail) KeyID() int64             { return s.keyID }
 func (s *Sail) WithKeyID(id int64) *Sail { s.keyID = id; return s }
 
 type sailOutputItem struct {
@@ -55,11 +60,11 @@ type sailOutputItem struct {
 }
 
 type sailResponse struct {
-	ID      string `json:"id,omitempty"`
-	Model   string `json:"model,omitempty"`
-	Status  string `json:"status,omitempty"`
-	Output  []sailOutputItem `json:"output,omitempty"`
-	Error   *struct {
+	ID     string           `json:"id,omitempty"`
+	Model  string           `json:"model,omitempty"`
+	Status string           `json:"status,omitempty"`
+	Output []sailOutputItem `json:"output,omitempty"`
+	Error  *struct {
 		Message string `json:"message"`
 	} `json:"error,omitempty"`
 	IncompleteDetails *struct {
@@ -118,14 +123,13 @@ func (s *Sail) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, error
 	if jobID == "" {
 		return sailToChatResponse(resp, s.modelID), nil
 	}
-	pollClient := &http.Client{Timeout: 30 * time.Second}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-time.After(s.pollEvery):
 		}
-		pollResp, err := s.poll(pollClient, jobID)
+		pollResp, err := s.poll(s.http, jobID)
 		if err != nil {
 			return nil, err
 		}
@@ -142,15 +146,14 @@ func (s *Sail) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, error
 }
 
 func (s *Sail) submit(ctx context.Context, body []byte) (*sailResponse, string, error) {
-	client := &http.Client{Timeout: s.timeout}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, sailBase+"/responses", bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, s.base+"/responses", bytes.NewReader(body))
 	if err != nil {
 		return nil, "", err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+s.apiKey)
 
-	resp, err := client.Do(httpReq)
+	resp, err := s.http.Do(httpReq)
 	if err != nil {
 		return nil, "", err
 	}
@@ -172,7 +175,7 @@ func (s *Sail) submit(ctx context.Context, body []byte) (*sailResponse, string, 
 }
 
 func (s *Sail) poll(client *http.Client, jobID string) (*sailResponse, error) {
-	httpReq, err := http.NewRequest(http.MethodGet, sailBase+"/responses/"+jobID, nil)
+	httpReq, err := http.NewRequest(http.MethodGet, s.base+"/responses/"+jobID, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -236,14 +239,13 @@ func (s *Sail) Stream(ctx context.Context, req *ChatRequest, onChunk func(data s
 		return err
 	}
 	if jobID != "" {
-		pollClient := &http.Client{Timeout: 30 * time.Second}
 		for {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-time.After(s.pollEvery):
 			}
-			pollResp, err := s.poll(pollClient, jobID)
+			pollResp, err := s.poll(s.http, jobID)
 			if err != nil {
 				return err
 			}

@@ -20,9 +20,9 @@ func NewFreeAi(platform, modelID, key string, timeout time.Duration) *FreeAi {
 	return &FreeAi{platform: platform, modelID: modelID, apiKey: key, timeout: timeout}
 }
 
-func (f *FreeAi) Platform() string { return f.platform }
-func (f *FreeAi) ModelID() string  { return f.modelID }
-func (f *FreeAi) KeyID() int64     { return f.keyID }
+func (f *FreeAi) Platform() string           { return f.platform }
+func (f *FreeAi) ModelID() string            { return f.modelID }
+func (f *FreeAi) KeyID() int64               { return f.keyID }
 func (f *FreeAi) WithKeyID(id int64) *FreeAi { f.keyID = id; return f }
 
 func (f *FreeAi) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, error) {

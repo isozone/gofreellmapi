@@ -21,9 +21,9 @@ func NewApify(platform, modelID, key string, timeout time.Duration) *Apify {
 	return &Apify{platform: platform, modelID: modelID, apiKey: key, timeout: timeout}
 }
 
-func (a *Apify) Platform() string { return a.platform }
-func (a *Apify) ModelID() string  { return a.modelID }
-func (a *Apify) KeyID() int64     { return a.keyID }
+func (a *Apify) Platform() string          { return a.platform }
+func (a *Apify) ModelID() string           { return a.modelID }
+func (a *Apify) KeyID() int64              { return a.keyID }
 func (a *Apify) WithKeyID(id int64) *Apify { a.keyID = id; return a }
 
 func (a *Apify) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, error) {

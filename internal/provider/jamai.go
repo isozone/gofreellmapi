@@ -26,6 +26,7 @@ type Jamai struct {
 	apiKey    string // PAT
 	timeout   time.Duration
 	client    *http.Client
+	base      string
 }
 
 var jamaiCredRe = regexp.MustCompile(`^(proj_[A-Za-z0-9_-]+):(jamai_pat_[A-Za-z0-9_-]+)$`)
@@ -52,14 +53,18 @@ func NewJamai(platform, modelID, credential string, timeout time.Duration) (*Jam
 		apiKey:    m[2],
 		timeout:   timeout,
 		client:    &http.Client{Transport: tr},
+		base:      jamaiBaseURL,
 	}, nil
 }
 
 const jamaiBaseURL = "https://api.jamaibase.com/api/v1"
 
-func (j *Jamai) Platform() string { return j.platform }
-func (j *Jamai) ModelID() string  { return j.modelID }
-func (j *Jamai) KeyID() int64     { return j.keyID }
+// WithTestBase overrides the upstream base URL (used by tests).
+func (j *Jamai) WithTestBase(u string) *Jamai { j.base = u; return j }
+
+func (j *Jamai) Platform() string          { return j.platform }
+func (j *Jamai) ModelID() string           { return j.modelID }
+func (j *Jamai) KeyID() int64              { return j.keyID }
 func (j *Jamai) WithKeyID(id int64) *Jamai { j.keyID = id; return j }
 
 func (j *Jamai) headers() map[string]string {
@@ -77,7 +82,7 @@ func (j *Jamai) do(req *ChatRequest, stream bool) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := http.NewRequest(http.MethodPost, jamaiBaseURL+"/chat/completions", bytes.NewReader(body))
+	r, err := http.NewRequest(http.MethodPost, j.base+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -139,4 +144,3 @@ func (j *Jamai) WithProxy(proxyURL string) *Jamai {
 	}
 	return j
 }
-

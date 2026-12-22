@@ -23,9 +23,9 @@ func NewRime(platform, modelID, key string, timeout time.Duration) *Rime {
 	return &Rime{platform: platform, modelID: modelID, apiKey: key, timeout: timeout}
 }
 
-func (r *Rime) Platform() string { return r.platform }
-func (r *Rime) ModelID() string  { return r.modelID }
-func (r *Rime) KeyID() int64     { return r.keyID }
+func (r *Rime) Platform() string         { return r.platform }
+func (r *Rime) ModelID() string          { return r.modelID }
+func (r *Rime) KeyID() int64             { return r.keyID }
 func (r *Rime) WithKeyID(id int64) *Rime { r.keyID = id; return r }
 
 func (r *Rime) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, error) {

@@ -20,9 +20,9 @@ func NewSttAi(platform, modelID, key string, timeout time.Duration) *SttAi {
 	return &SttAi{platform: platform, modelID: modelID, apiKey: key, timeout: timeout}
 }
 
-func (s *SttAi) Platform() string { return s.platform }
-func (s *SttAi) ModelID() string  { return s.modelID }
-func (s *SttAi) KeyID() int64     { return s.keyID }
+func (s *SttAi) Platform() string          { return s.platform }
+func (s *SttAi) ModelID() string           { return s.modelID }
+func (s *SttAi) KeyID() int64              { return s.keyID }
 func (s *SttAi) WithKeyID(id int64) *SttAi { s.keyID = id; return s }
 
 func (s *SttAi) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, error) {

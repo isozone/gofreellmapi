@@ -24,9 +24,9 @@ func NewSpeechify(platform, modelID, key string, timeout time.Duration) *Speechi
 	return &Speechify{platform: platform, modelID: modelID, apiKey: key, timeout: timeout}
 }
 
-func (s *Speechify) Platform() string { return s.platform }
-func (s *Speechify) ModelID() string  { return s.modelID }
-func (s *Speechify) KeyID() int64     { return s.keyID }
+func (s *Speechify) Platform() string              { return s.platform }
+func (s *Speechify) ModelID() string               { return s.modelID }
+func (s *Speechify) KeyID() int64                  { return s.keyID }
 func (s *Speechify) WithKeyID(id int64) *Speechify { s.keyID = id; return s }
 
 func (s *Speechify) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, error) {
@@ -36,4 +36,3 @@ func (s *Speechify) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, 
 func (s *Speechify) Stream(ctx context.Context, req *ChatRequest, onChunk func(data string) error) error {
 	return fmt.Errorf("speechify: stream not supported (TTS-only)")
 }
-

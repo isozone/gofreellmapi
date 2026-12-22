@@ -142,7 +142,6 @@ func TestSailJSON_Marshal(t *testing.T) {
 	}
 }
 
-
 // — Jamai test —
 
 func TestJamai_CredentialParsing(t *testing.T) {

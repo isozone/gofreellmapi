@@ -25,6 +25,7 @@ type Google struct {
 	keyID    int64
 	timeout  time.Duration
 	http     *http.Client
+	base     string
 }
 
 const googleAPIBase = "https://generativelanguage.googleapis.com/v1beta"
@@ -48,13 +49,17 @@ type thoughtSigEntry struct {
 func NewGoogle(platform, modelID, apiKey string, timeout time.Duration) *Google {
 	return &Google{
 		platform: platform, modelID: modelID, apiKey: apiKey, timeout: timeout,
-		http: &http.Client{},
+		http: newAdapterClient(timeout),
+		base: googleAPIBase,
 	}
 }
 
-func (g *Google) Platform() string { return g.platform }
-func (g *Google) ModelID() string  { return g.modelID }
-func (g *Google) KeyID() int64     { return g.keyID }
+// WithTestBase overrides the upstream base URL (used by tests).
+func (g *Google) WithTestBase(u string) *Google { g.base = u; return g }
+
+func (g *Google) Platform() string           { return g.platform }
+func (g *Google) ModelID() string            { return g.modelID }
+func (g *Google) KeyID() int64               { return g.keyID }
 func (g *Google) WithKeyID(id int64) *Google { g.keyID = id; return g }
 
 // — Gemini wire types —
@@ -105,7 +110,7 @@ type geminiGenConfig struct {
 	TopP             *float64        `json:"topP,omitempty"`
 	StopSequences    []string        `json:"stopSequences,omitempty"`
 	ResponseMimeType string          `json:"responseMimeType,omitempty"`
-	ResponseSchema   any            `json:"responseSchema,omitempty"`
+	ResponseSchema   any             `json:"responseSchema,omitempty"`
 	ThinkingConfig   *geminiThinking `json:"thinkingConfig,omitempty"`
 	Seed             *int64          `json:"seed,omitempty"`
 	PresencePenalty  *float64        `json:"presencePenalty,omitempty"`
@@ -419,7 +424,7 @@ func (g *Google) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, err
 		return nil, err
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		googleAPIBase+"/models/"+g.modelID+":generateContent",
+		g.base+"/models/"+g.modelID+":generateContent",
 		bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -427,8 +432,7 @@ func (g *Google) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, err
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("x-goog-api-key", g.apiKey)
 
-	client := &http.Client{Timeout: g.timeout}
-	resp, err := client.Do(httpReq)
+	resp, err := g.http.Do(httpReq)
 	if err != nil {
 		return nil, err
 	}
@@ -494,7 +498,7 @@ func (g *Google) Stream(ctx context.Context, req *ChatRequest, onChunk func(data
 		return err
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		googleAPIBase+"/models/"+g.modelID+":streamGenerateContent?alt=sse",
+		g.base+"/models/"+g.modelID+":streamGenerateContent?alt=sse",
 		bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -503,8 +507,7 @@ func (g *Google) Stream(ctx context.Context, req *ChatRequest, onChunk func(data
 	httpReq.Header.Set("x-goog-api-key", g.apiKey)
 	httpReq.Header.Set("Accept", "text/event-stream")
 
-	client := &http.Client{Timeout: g.timeout}
-	resp, err := client.Do(httpReq)
+	resp, err := g.http.Do(httpReq)
 	if err != nil {
 		return err
 	}

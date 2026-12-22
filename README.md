@@ -37,19 +37,19 @@ nothing to install and no extra files. Grab the one for your platform from the
 
 | Platform | File |
 |---|---|
-| Linux x86_64 | `gofreellmapi-0.0.1-linux-amd64` |
-| Linux arm64 | `gofreellmapi-0.0.1-linux-arm64` |
-| macOS Intel | `gofreellmapi-0.0.1-darwin-amd64` |
-| macOS Apple Silicon | `gofreellmapi-0.0.1-darwin-arm64` |
-| Windows x86_64 | `gofreellmapi-0.0.1-windows-amd64.exe` |
+| Linux x86_64 | `gofreellmapi-0.0.2-linux-amd64` |
+| Linux arm64 | `gofreellmapi-0.0.2-linux-arm64` |
+| macOS Intel | `gofreellmapi-0.0.2-darwin-amd64` |
+| macOS Apple Silicon | `gofreellmapi-0.0.2-darwin-arm64` |
+| Windows x86_64 | `gofreellmapi-0.0.2-windows-amd64.exe` |
 
 ```bash
 # Linux / macOS
-chmod +x gofreellmapi-0.0.1-<os>-<arch>
-./gofreellmapi-0.0.1-<os>-<arch>
+chmod +x gofreellmapi-0.0.2-<os>-<arch>
+./gofreellmapi-0.0.2-<os>-<arch>
 
 # Windows
-gofreellmapi-0.0.1-windows-amd64.exe
+gofreellmapi-0.0.2-windows-amd64.exe
 ```
 
 Then open **http://localhost:8080**, complete setup (email + password), add provider keys, and

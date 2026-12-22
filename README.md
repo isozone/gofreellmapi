@@ -35,21 +35,21 @@ Prebuilt binaries are **fully self-contained** — the admin dashboard is embedd
 nothing to install and no extra files. Grab the one for your platform from the
 [latest release](https://github.com/isozone/gofreellmapi/releases):
 
-| Platform | File |
+| Platform | Archive |
 |---|---|
-| Linux x86_64 | `gofreellmapi-0.0.2-linux-amd64` |
-| Linux arm64 | `gofreellmapi-0.0.2-linux-arm64` |
-| macOS Intel | `gofreellmapi-0.0.2-darwin-amd64` |
-| macOS Apple Silicon | `gofreellmapi-0.0.2-darwin-arm64` |
-| Windows x86_64 | `gofreellmapi-0.0.2-windows-amd64.exe` |
+| Linux x86_64 | `gofreellmapi-0.0.3-linux_amd64.tar.gz` |
+| Linux arm64 | `gofreellmapi-0.0.3-linux_arm64.tar.gz` |
+| macOS Intel | `gofreellmapi-0.0.3-darwin_amd64.tar.gz` |
+| macOS Apple Silicon | `gofreellmapi-0.0.3-darwin_arm64.tar.gz` |
+| Windows x86_64 | `gofreellmapi-0.0.3-windows_amd64.zip` |
 
 ```bash
-# Linux / macOS
-chmod +x gofreellmapi-0.0.2-<os>-<arch>
-./gofreellmapi-0.0.2-<os>-<arch>
+# Linux / macOS — each archive contains the single 'gofreellmapi' binary
+tar -xzf gofreellmapi-0.0.3-<os>_<arch>.tar.gz
+chmod +x gofreellmapi && ./gofreellmapi -version
 
 # Windows
-gofreellmapi-0.0.2-windows-amd64.exe
+unzip gofreellmapi-0.0.3-windows_amd64.zip && gofreellmapi.exe -version
 ```
 
 Then open **http://localhost:8080**, complete setup (email + password), add provider keys, and

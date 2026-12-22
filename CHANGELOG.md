@@ -3,7 +3,7 @@
 Format: [Keep a Changelog](https://keepachangelog.com) + [semantic versioning](https://semver.org).
 Gateway version is injected at build time (`-ldflags -X main.version=…`); the `-version` flag prints it.
 
-## [0.0.3] — upcoming
+## [0.0.3] — 2026-12-22
 
 ### Added
 - Shared fake-upstream test harness (`internal/provider/fakeupstream_test.go`) for httptest-based adapter tests: `newFakeUpstream` records path, query, headers and body; `writeJSONResponse` writes a JSON response with a given status. All new tests run fully offline against in-process servers.

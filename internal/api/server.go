@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -79,7 +80,15 @@ func (s *Server) SetCatalog(c *catalog.Service) { s.cat = c }
 func (s *Server) SetReload(f func() error) { s.reload = f }
 
 // SetStatic serves the built SPA from dir (SPA fallback to index.html).
-func (s *Server) SetStatic(dir string) { s.staticDir = dir }
+func (s *Server) SetStatic(dir string) {
+	// Resolve to an absolute path: the serveStatic traversal guard rejects any
+	// relative prefix, so a relative StaticDir (the default "web/dist") would 404
+	// every request. Resolving here makes the guard work as intended.
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	s.staticDir = dir
+}
 
 // SetEmbeddedStatic serves the SPA from an embedded fs.FS (rooted at "dist").
 func (s *Server) SetEmbeddedStatic(fsys fs.FS) { s.embedded = fsys }

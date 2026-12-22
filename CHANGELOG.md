@@ -15,6 +15,7 @@ Gateway version is injected at build time (`-ldflags -X main.version=…`); the 
 - Fixed a regression from 0.0.3: the unknown-account login path actually called `auth.BurnPasswordCheck(password)` — the call was missing before, so timing still disclosed which emails exist.
 
 ### Fixed
+- `serveStatic` 404'd every page: the path-traversal guard required an absolute prefix, but the default `StaticDir` is relative (`web/dist`), so the single-binary gateway returned 404 for `/` and every route. `SetStatic` now resolves the directory to an absolute path.
 - `vue-tsc` build now runs `--noEmit` (tsconfig sets `noEmit`), so the `web/src/**/*.js` build artifacts that kept reappearing next to the `.vue`/`.ts` sources no longer regenerate.
 
 ## [0.0.3]

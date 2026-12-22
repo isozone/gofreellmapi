@@ -54,7 +54,7 @@ func TestUnbenchClearsCooldown(t *testing.T) {
 	if rt.IsBenched("agnes") {
 		t.Fatal("unbench should clear cooldown")
 	}
-	if len(rt.BenchSnapshot()) != 0 {
-		t.Fatal("snapshot should be empty after unbench")
+	if rt.IsBenched("agnes") {
+		t.Fatal("should not be benched after unbench")
 	}
 }

@@ -59,7 +59,7 @@ func TestNonStreamFailsOverPastHangingProvider(t *testing.T) {
 		t.Fatalf("want 2 candidates, got %d", len(cands))
 	}
 	start := time.Now()
-	srv.nonStream(ctx, rec, cands, &provider.ChatRequest{Model: "m1"})
+	srv.nonStream(ctx, rec, cands, &provider.ChatRequest{Model: "m1"}, "")
 	elapsed := time.Since(start)
 
 	if rec.Code != 200 {

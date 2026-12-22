@@ -58,6 +58,11 @@ func Open(path string, encKey []byte) (*Store, error) {
 	s.addColumn("models", "disabled_by_retirement", "INTEGER NOT NULL DEFAULT 0")
 	s.addColumn("api_keys", "proxy_nonce", "BLOB")
 	s.addColumn("api_keys", "proxy_ct", "BLOB")
+	// P3: per-key RPM/RPD/TPM/TPD rate limit columns.
+	s.addColumn("api_keys", "rpm_limit", "INTEGER")
+	s.addColumn("api_keys", "rpd_limit", "INTEGER")
+	s.addColumn("api_keys", "tpm_limit", "INTEGER")
+	s.addColumn("api_keys", "tpd_limit", "INTEGER")
 	return s, nil
 }
 

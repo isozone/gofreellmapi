@@ -69,12 +69,7 @@ func main() {
 			}
 		}
 	}
-	// reload rebuilds the router's provider set after admin edits to keys,
-	// providers or models (applies without a restart).
-	reload := func() error {
-		_, err := buildRegistry(st, reg, cfg)
-		return err
-	}
+
 
 	unified, err := st.EnsureUnifiedToken()
 	if err != nil {
@@ -86,6 +81,54 @@ func main() {
 	rt := router.New(reg, cfg.FirstByteBudget, cfg.RetryBudget)
 	rt.SetCapCheck(func(id int64) bool { return !st.KeyRoutable(id) }) // skip disabled/invalid/over-cap keys
 	rt.SetAttemptBudget(cfg.AttemptBudget)
+	// P3: strategy picker with intelligence-rank metadata + profile resolver.
+	// The meta map is rebuilt on every registry reload so new/changed models take
+	// effect without a restart; the closure is cheap (map lookup, no SQL).
+	rebuildModelMeta := func() {
+		rows, err := st.ListEnabledModels()
+		if err != nil {
+			return
+		}
+		mm := make(map[string]router.ModelMeta, len(rows))
+		for _, m := range rows {
+			mm[m.Platform+":"+m.ModelID] = router.ModelMeta{IntelligenceRank: m.IntelligenceRank}
+		}
+		fn := func(platform, modelID string) router.ModelMeta {
+			return mm[platform+":"+modelID]
+		}
+		rt.MetaLookup = fn
+		rt.SetModelMetaLookup(fn)
+	}
+	rebuildModelMeta()
+	picker := router.NewStrategyPicker(router.StrategyPriority, rt.Stats(), rt.MetaLookup)
+	rt.SetStrategyPicker(picker)
+	// Reload rebuilds the provider set and refreshes model metadata live.
+	reload := func() error {
+		if n, err := buildRegistry(st, reg, cfg); err != nil {
+			return err
+		} else if n > 0 {
+			rebuildModelMeta()
+		}
+		return nil
+	}
+	// P3: auto:<profile> routing — resolve profile name to its model set
+	rt.SetProfileResolver(func(profile string) map[string]bool {
+		set, err := st.GetProfileModelSet(profile)
+		if err != nil {
+			return nil
+		}
+		return set
+	})
+	// P3: runtime-toggled settings (route strategy, sticky, prompt compression)
+	if v, ok := st.GetSetting("route_strategy"); ok {
+		rt.SetStrategy(router.Strategy(v))
+	}
+	if v, ok := st.GetSetting("sticky_enabled"); ok {
+		_ = v // sticky flag consumed by the server via SetStickyRouting
+	}
+	if v, ok := st.GetSetting("prompt_compress"); ok {
+		_ = v // consumed by the server via SetPromptCompression
+	}
 
 	catSvc, err := catalog.NewService(st, filepath.Dir(cfg.DBPath))
 	if err != nil {
@@ -110,6 +153,13 @@ func main() {
 		if n, e := strconv.ParseInt(v, 10, 64); e == nil && n > 0 {
 			apiSrv.SetCacheTTLSec(n)
 		}
+	}
+	// P3: sticky routing + prompt compression (from persisted settings)
+	if v, ok := st.GetSetting("sticky_enabled"); ok && v == "1" {
+		apiSrv.SetStickyRouting(true)
+	}
+	if v, ok := st.GetSetting("prompt_compress"); ok && v == "1" {
+		apiSrv.SetPromptCompression(true)
 	}
 	apiSrv.SetSearch(search.NewClient())
 	apiSrv.SetDecision(decision.NewClient())

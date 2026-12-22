@@ -122,6 +122,8 @@ func (s *Server) quotaSignals(w http.ResponseWriter, r *http.Request) {
 		OverCap      int     `json:"overCap"`
 		Benched      bool    `json:"benched"`
 		CooldownSecs float64 `json:"cooldownSeconds"`
+		// P3: live per-key rate stats (summed across keys on this platform).
+		RateStats []store.KeyRateStats `json:"rateStats,omitempty"`
 	}
 	by := map[string]*sig{}
 	order := []string{}
@@ -149,6 +151,18 @@ func (s *Server) quotaSignals(w http.ResponseWriter, r *http.Request) {
 		if d := s.rt.CooldownRemaining(p); d > 0 {
 			by[p].Benched = true
 			by[p].CooldownSecs = d.Seconds()
+		}
+		// P3: attach live per-key rate stats for keys on this platform.
+		if s.rateTracker != nil {
+			for _, k := range rows {
+				if k.Platform != p || k.ID <= 0 {
+					continue
+				}
+ 				st := s.rateTracker.Stats(k.ID)
+				if st.RPM > 0 || st.RPD > 0 || st.TPM > 0 || st.TPD > 0 {
+					by[p].RateStats = append(by[p].RateStats, st)
+				}
+			}
 		}
 	}
 	out := make([]sig, 0, len(order))

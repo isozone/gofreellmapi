@@ -3,10 +3,12 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"gofreellmapi/internal/auth"
@@ -33,11 +35,25 @@ type Server struct {
 	cacheMax     int
 	searchCl     *search.Client
 	decCl        *decision.Client
+	rateTracker  *store.RateLimitTracker
+	stickyOn     bool // P3: sticky session routing enabled
+	compressOn   bool // P3: prompt compression enabled
 }
 
 func New(reg *provider.Registry, rt *router.Router, st *store.Store, sess *auth.Sessions, unified string) *Server {
-	return &Server{reg: reg, rt: rt, st: st, sess: sess, unifiedToken: unified}
+	s := &Server{reg: reg, rt: rt, st: st, sess: sess, unifiedToken: unified}
+	s.rateTracker = store.NewRateLimitTracker()
+	return s
 }
+
+// SetRateTracker replaces the default rate tracker (used in tests).
+func (s *Server) SetRateTracker(t *store.RateLimitTracker) { s.rateTracker = t }
+
+// SetStickyRouting enables/disables sticky session routing.
+func (s *Server) SetStickyRouting(on bool) { s.stickyOn = on }
+
+// SetPromptCompression enables/disables opt-in prompt compression.
+func (s *Server) SetPromptCompression(on bool) { s.compressOn = on }
 
 // SetCatalog attaches the catalog service, enabling /api/catalog/* and /v1/latest.
 func (s *Server) SetCatalog(c *catalog.Service) { s.cat = c }
@@ -249,6 +265,16 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
+	// P3: sticky session — extract session ID from X-Session-Id header.
+	sessionID := r.Header.Get("X-Session-Id")
+	// P3: opt-in prompt compression — ask a cheap model to condense the
+	// conversation before routing to the target model. Only kicks in when the
+	// client sets x-prompt-compress: 1 and the server has compression enabled.
+	if s.compressOn && r.Header.Get("x-prompt-compress") == "1" && len(req.Messages) > 2 {
+		if compressed, ok := s.maybeCompressPrompt(r.Context(), &req); ok {
+			req.Messages = compressed
+		}
+	}
 	if req.Model == "fusion" {
 		var fc FusionConfig
 		if len(req.Fusion) > 0 {
@@ -278,28 +304,112 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
+	pick := func() []provider.Provider {
+		return s.rt.PickForSession(req.Model, sessionID)
+	}
 	if req.Stream {
-		candidates := s.rt.Pick(req.Model)
+		candidates := pick()
 		if len(candidates) == 0 {
 			writeErr(w, http.StatusServiceUnavailable, "no providers available for model (all benched or unknown)")
 			return
 		}
-		// Streaming is bounded by the CLIENT connection, not the short retry budget:
-		// the retry budget must only cap time-to-first-byte per provider (handled by
-		// the first-byte watchdog in stream()), so a long answer isn't truncated.
-		s.stream(r.Context(), w, candidates, &req)
+		s.stream(r.Context(), w, candidates, &req, sessionID)
 		return
 	}
 	s.cached(w, "chat", raw, func(ww http.ResponseWriter) {
-		candidates := s.rt.Pick(req.Model)
+		candidates := pick()
 		if len(candidates) == 0 {
 			writeErr(ww, http.StatusServiceUnavailable, "no providers available for model (all benched or unknown)")
 			return
 		}
 		ctx, cancel := s.rt.WithRetryBudget(r.Context())
 		defer cancel()
-		s.nonStream(ctx, ww, candidates, &req)
+		s.nonStream(ctx, ww, candidates, &req, sessionID)
 	})
+}
+
+// maybeCompressPrompt uses a cheap model from the registry to condense the
+// conversation in req into a shorter set of messages. Returns the compressed
+// messages on success; ok=false means compression was skipped (no available
+// cheap model, request failed, or the result was not shorter). The original
+// system prompt is preserved; the middle of the conversation is what gets
+// compressed.
+func (s *Server) maybeCompressPrompt(ctx context.Context, req *provider.ChatRequest) ([]provider.ChatMessage, bool) {
+	// Pick the first available provider for the cheap compress model. We use
+	// "auto" resolution so it lands on whatever the router considers best
+	// for a low-cost job (typically a smaller / cheaper model).
+	cands := s.rt.Pick("compress")
+	if len(cands) == 0 {
+		return nil, false
+	}
+	p := cands[0]
+	// Build a compress instruction: ask the model to summarise the user/
+	// assistant turns while preserving intent and constraints.
+	var sb strings.Builder
+	sb.WriteString("You are a prompt-compression assistant. Given the conversation below, produce a concise rewritten version that preserves the user's intent, all constraints, and key facts. Keep the system message role intact but shorten it. Output ONLY the JSON array of messages, each object having a 'role' and 'content' key. No commentary outside the JSON.\n\nConversation:\n")
+	for i, m := range req.Messages {
+		sb.WriteString(fmt.Sprintf("[%d] %s: %s\n", i, m.Role, m.Content))
+	}
+	sb.WriteString("\nNow output the compressed JSON array:")
+	hrCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	resp, err := p.Chat(hrCtx, &provider.ChatRequest{
+		Model:    p.ModelID(),
+		Messages: []provider.ChatMessage{{Role: "user", Content: sb.String()}},
+	})
+	if err != nil || resp == nil || len(resp.Choices) == 0 {
+		return nil, false
+	}
+	rawAny := resp.Choices[0].Message.Content
+	var raw string
+	switch v := rawAny.(type) {
+	case string:
+		raw = v
+	default:
+		// content might be a []any of {text: ...} blocks; extract first text.
+		if blocks, ok := rawAny.([]any); ok && len(blocks) > 0 {
+			if b, ok := blocks[0].(map[string]any); ok {
+				raw, _ = b["text"].(string)
+			}
+		}
+		if raw == "" {
+			return nil, false
+		}
+	}
+	// The model may wrap JSON in backticks — strip them.
+	raw = strings.TrimPrefix(strings.TrimSpace(raw), "```")
+	raw = strings.TrimSuffix(raw, "```")
+	raw = strings.TrimSpace(raw)
+	var compressed []provider.ChatMessage
+	if err := json.Unmarshal([]byte(raw), &compressed); err != nil {
+		return nil, false
+	}
+ 	// Sanity: only accept if it actually shrank and has at least 1 message.
+	if len(compressed) == 0 || len(compressed) >= len(req.Messages) {
+		return nil, false
+	}
+	// Restore the original system message — the compress model is not a
+	// reliable proxy for the caller's system prompt, so we keep the client's.
+	if len(req.Messages) > 0 && req.Messages[0].Role == "system" {
+		compressed[0] = req.Messages[0]
+	}
+	return compressed, true
+}
+
+// bindSticky records the session's last successful platform so subsequent
+// requests with the same X-Session-Id are pinned to that upstream.
+func (s *Server) bindSticky(sessionID string, p provider.Provider) {
+	if s.stickyOn && sessionID != "" {
+		s.rt.BindSticky(sessionID, p.Platform())
+	}
+}
+
+// recordRate updates the in-memory per-key RPM/RPD/TPM/TPD counters and the
+// persistent request log after a successful completion.
+func (s *Server) recordRate(p provider.Provider, totalTokens int) {
+	if s.rateTracker != nil && p.KeyID() > 0 {
+		s.rateTracker.RecordRequest(p.KeyID(), totalTokens)
+	}
 }
 
 // withModel returns a copy of req bound to a concrete upstream model id, so
@@ -314,12 +424,19 @@ func withModel(req *provider.ChatRequest, model string) *provider.ChatRequest {
 	return &c
 }
 
-func (s *Server) nonStream(ctx context.Context, w http.ResponseWriter, cands []provider.Provider, req *provider.ChatRequest) {
+func (s *Server) nonStream(ctx context.Context, w http.ResponseWriter, cands []provider.Provider, req *provider.ChatRequest, sessionID string) {
 	start := time.Now()
 	var lastErr string
 	for _, p := range cands {
 		if ctx.Err() != nil {
 			break
+		}
+		// P3: pre-flight rate check — skip keys that are over their RPM/TPM limits.
+		if s.rateTracker != nil && p.KeyID() > 0 {
+			rpm, tpm := s.keyRateLimits(p.KeyID())
+			if s.rateTracker.OverRPM(p.KeyID(), rpm) || s.rateTracker.OverTPM(p.KeyID(), tpm) {
+				continue
+			}
 		}
 		// Bound EACH attempt to the first-byte budget (or whatever remains of the
 		// retry budget), so one hanging upstream cannot consume the whole budget and
@@ -341,6 +458,12 @@ func (s *Server) nonStream(ctx context.Context, w http.ResponseWriter, cands []p
 			s.rt.Bench(p.Platform(), 15*time.Second)
 			continue
 		}
+		totalTokens := 0
+		if resp.Usage != nil {
+			totalTokens = resp.Usage.PromptTokens + resp.Usage.CompletionTokens
+		}
+		s.recordRate(p, totalTokens)
+		s.bindSticky(sessionID, p)
 		w.Header().Set("X-Routed-Via", p.Platform()+"/"+p.ModelID())
 		writeJSON(w, http.StatusOK, resp)
 		rec := store.RequestLog{Platform: p.Platform(), KeyID: p.KeyID(), ModelID: p.ModelID(), Status: "ok", LatencyMS: time.Since(start).Milliseconds()}
@@ -355,7 +478,14 @@ func (s *Server) nonStream(ctx context.Context, w http.ResponseWriter, cands []p
 	_ = s.st.LogRequest(store.RequestLog{ModelID: req.Model, Status: "error", Error: lastErr, LatencyMS: time.Since(start).Milliseconds()})
 }
 
-func (s *Server) stream(ctx context.Context, w http.ResponseWriter, cands []provider.Provider, req *provider.ChatRequest) {
+// keyRateLimits returns the per-key RPM/TPM limits configured in api_keys.
+// A value of 0 means unlimited. Used on the hot path to skip over-limit keys.
+func (s *Server) keyRateLimits(keyID int64) (rpm, tpm int) {
+	rpm, _, tpm, _, _ = s.st.KeyRateLimits(keyID)
+	return
+}
+
+func (s *Server) stream(ctx context.Context, w http.ResponseWriter, cands []provider.Provider, req *provider.ChatRequest, sessionID string) {
 	start := time.Now()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -386,6 +516,13 @@ func (s *Server) stream(ctx context.Context, w http.ResponseWriter, cands []prov
 	for _, p := range cands {
 		if ctx.Err() != nil {
 			break
+		}
+		// P3: pre-flight rate check — skip keys that are over their RPM/TPM limits.
+		if s.rateTracker != nil && p.KeyID() > 0 {
+			rpm, tpm := s.keyRateLimits(p.KeyID())
+			if s.rateTracker.OverRPM(p.KeyID(), rpm) || s.rateTracker.OverTPM(p.KeyID(), tpm) {
+				continue
+			}
 		}
 		attemptCtx, aCancel := context.WithCancel(ctx)
 		gotByte := false
@@ -468,6 +605,8 @@ func (s *Server) stream(ctx context.Context, w http.ResponseWriter, cands []prov
 				recErr = err.Error()
 				writeSSErr(w, flusher, recErr)
 			}
+			// P3: sticky bind for the session to the successful platform.
+			s.bindSticky(sessionID, p)
 			_ = s.st.LogRequest(store.RequestLog{Platform: p.Platform(), KeyID: p.KeyID(), ModelID: p.ModelID(), Status: st, Error: recErr, LatencyMS: time.Since(start).Milliseconds()})
 			return
 		}

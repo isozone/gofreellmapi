@@ -147,6 +147,16 @@ export default {
     srcCatalog: '目录',
     srcUser: '用户',
     colSource: '来源',
+
+    metrics: '指标端点',
+
+    metricsDesc: '网关暴露 Prometheus 文本格式指标，供仪表盘与告警使用。在 Prometheus 里配置这个抓取目标即可。',
+
+    metricsCopy: '复制 curl',
+
+    metricsPreview: '预览',
+
+    metricsUnavailable: '指标端点不可达',
     colPlatform: '平台',
     colModel: '模型',
     colCtx: '上下文',

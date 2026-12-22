@@ -147,6 +147,16 @@ export default {
     srcCatalog: '카탈로그',
     srcUser: '사용자',
     colSource: '소스',
+
+    metrics: '메트릭 엔드포인트',
+
+    metricsDesc: '게이트웨이는 Prometheus 텍스트 형식 메트릭을 제공합니다. Prometheus에서 이 스크레이프 대상을 설정하세요.',
+
+    metricsCopy: 'curl 복사',
+
+    metricsPreview: '미리보기',
+
+    metricsUnavailable: '메트릭 엔드포인트에 접근할 수 없음',
     colPlatform: '플랫폼',
     colModel: '모델',
     colCtx: 'Ctx',

@@ -147,6 +147,16 @@ export default {
     srcCatalog: 'קטלוג',
     srcUser: 'משתמש',
     colSource: 'מקור',
+
+    metrics: 'נקודת מטריקות',
+
+    metricsDesc: 'השער מציג מטריקות בפורמט טקסט Prometheus למסכים ולאלרטים. הפכה את יעד האיסוף הזה ב-Prometheus.',
+
+    metricsCopy: 'העתק curl',
+
+    metricsPreview: 'תצוגה מקדימה',
+
+    metricsUnavailable: 'נקודת מטריקות לא זמינה',
     colPlatform: 'פלטפורמה',
     colModel: 'מודל',
     colCtx: 'קונטקסט',

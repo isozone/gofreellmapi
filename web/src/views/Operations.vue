@@ -29,7 +29,6 @@ async function refresh() {
   try {
     const [pr, md, st] = await Promise.all([listProviders(), listAdminModels(), fetchStats()])
     providers.value = pr.providers || []
-    || []
     models.value = md.models || []
     s.value = st
   } catch (e) { err.value = String(e) }
@@ -48,6 +47,19 @@ const addM = () => run(() => addAdminModel({ ...nm }))
 const del = (fn: () => Promise<unknown>) => run(fn)
 const tog = (id: number, en: boolean) => run(() => toggleProvider(id, en))
 const togM = (id: number, en: boolean) => run(() => toggleAdminModel(id, en))
+
+const metricsPreview = ref('')
+async function previewMetrics() {
+  err.value = ''
+  try {
+    const r = await fetch('/metrics')
+    if (!r.ok) { err.value = t('ops.metricsUnavailable'); return }
+    metricsPreview.value = await r.text()
+  } catch (e) { err.value = String(e) }
+}
+async function copyMetrics() {
+  try { await navigator.clipboard.writeText('curl ' + location.origin + '/metrics') } catch { /* ignore */ }
+}
 
 onMounted(() => { if (authed.value) refresh() })
 </script>
@@ -86,6 +98,17 @@ onMounted(() => { if (authed.value) refresh() })
           </div>
         </div>
 
+      </div>
+
+      <div class="card">
+        <h3>{{ t("ops.metrics") }}</h3>
+        <p class="muted">{{ t("ops.metricsDesc") }}</p>
+        <div class="add">
+          <code class="muted">GET /metrics</code>
+          <button class="ghost" @click="copyMetrics">{{ t("ops.metricsCopy") }}</button>
+          <button class="ghost" :disabled="busy" @click="previewMetrics">{{ t("ops.metricsPreview") }}</button>
+        </div>
+        <pre v-if="metricsPreview" class="metrics-preview">{{ metricsPreview }}</pre>
       </div>
 
       <div class="card">

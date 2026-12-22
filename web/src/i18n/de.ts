@@ -147,6 +147,16 @@ export default {
     srcCatalog: 'Katalog',
     srcUser: 'Nutzer',
     colSource: 'Quelle',
+
+    metrics: 'Metriken-Endpunkt',
+
+    metricsDesc: 'Das Gateway stellt Metriken im Prometheus-Textformat bereit. Verweisen Sie in Prometheus auf dieses Crawl-Target.',
+
+    metricsCopy: 'curl kopieren',
+
+    metricsPreview: 'Vorschau',
+
+    metricsUnavailable: 'Metriken-Endpunkt nicht erreichbar',
     colPlatform: 'Plattform',
     colModel: 'Modell',
     colCtx: 'Ctx',

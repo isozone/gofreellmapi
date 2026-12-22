@@ -35,9 +35,9 @@ func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 func (s *Server) doLogin(w http.ResponseWriter, email, password string) {
 	id, hash, ok, err := s.st.GetUserByEmail(email)
 	if err != nil || !ok {
-		// Burn comparable CPU on the missing-account path so response timing
-		// Burn comparable CPU on the missing-account path so timing does not
-		// disclose which emails exist (user enumeration).
+		// Burn comparable CPU on the missing-account path so response timing does
+		// not disclose which emails exist (user enumeration).
+		auth.BurnPasswordCheck(password)
 		writeErr(w, http.StatusUnauthorized, "Invalid email or password")
 		return
 	}
@@ -51,12 +51,62 @@ func (s *Server) doLogin(w http.ResponseWriter, email, password string) {
 
 // POST /api/auth/login {email,password} -> {token}
 func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r)
+	if !s.loginLimit.Allow(ip) {
+		sec := s.loginLimit.LockSeconds(ip)
+		w.Header().Set("Retry-After", strconv.Itoa(sec))
+		writeErr(w, http.StatusTooManyRequests, "too many attempts, try again later")
+		return
+	}
 	var in struct{ Email, Password string }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
-	s.doLogin(w, strings.TrimSpace(in.Email), in.Password)
+	// doLogin handles the outcome; record it against the limiter by comparing
+	// the response: a successful login resets the failure counter.
+	ow := newStatusRecorder(w)
+	s.doLogin(ow, strings.TrimSpace(in.Email), in.Password)
+	if ow.code == http.StatusOK {
+		s.loginLimit.RecordSuccess(ip)
+	} else {
+		s.loginLimit.RecordFailure(ip)
+	}
+	_ = ow
+}
+
+// statusRecorder captures the status code written by a handler so the caller can
+// decide how to account for it in the rate limiter.
+type statusRecorder struct {
+	http.ResponseWriter
+	code int
+}
+
+func newStatusRecorder(w http.ResponseWriter) *statusRecorder { return &statusRecorder{ResponseWriter: w} }
+func (r *statusRecorder) WriteHeader(c int) {
+	if r.code == 0 {
+		r.code = c
+	}
+	r.ResponseWriter.WriteHeader(c)
+}
+
+// clientIP is the source address used for brute-force throttling. Honors the
+// X-Forwarded-For first hop only when the direct peer is loopback (behind a
+// trusted reverse proxy); otherwise the direct RemoteAddr is authoritative so a
+// client cannot spoof its way past the limiter.
+func clientIP(r *http.Request) string {
+	if isLoopback(r) {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			if h := strings.TrimSpace(strings.Split(xff, ",")[0]); h != "" {
+				return h
+			}
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 func isLoopback(r *http.Request) bool {
@@ -75,6 +125,26 @@ func (s *Server) authSetup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "setup already complete")
 		return
 	}
+	ip := clientIP(r)
+	if !s.loginLimit.Allow(ip) {
+		sec := s.loginLimit.LockSeconds(ip)
+		w.Header().Set("Retry-After", strconv.Itoa(sec))
+		writeErr(w, http.StatusTooManyRequests, "too many attempts, try again later")
+		return
+	}
+	ow := newStatusRecorder(w)
+	s.setupCore(ow, r)
+	if ow.code == http.StatusOK {
+		s.loginLimit.RecordSuccess(ip)
+	} else {
+		s.loginLimit.RecordFailure(ip)
+	}
+	return
+}
+
+// setupCore is the original first-account logic, extracted so authSetup can
+// wrap it with rate-limit accounting.
+func (s *Server) setupCore(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Email     string `json:"email"`
 		Password  string `json:"password"`

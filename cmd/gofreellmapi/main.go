@@ -213,6 +213,7 @@ func main() {
 			select {
 			case <-t.C:
 				sess.GC()
+				apiSrv.LoginRateLimiter().GC()
 			case <-gcStop:
 				return
 			}

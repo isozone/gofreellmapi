@@ -40,11 +40,15 @@ type Server struct {
 	stickyOn     bool // P3: sticky session routing enabled
 	compressOn   bool // P3: prompt compression enabled
 	logStore     *logx.Store // P6: dashboard server-log stream
+	loginLimit   *auth.LoginRateLimiter // 0.0.4: per-IP brute-force throttle
+	metrics      *metrics               // 0.0.4: dependency-free request metrics
 }
 
 func New(reg *provider.Registry, rt *router.Router, st *store.Store, sess *auth.Sessions, unified string) *Server {
 	s := &Server{reg: reg, rt: rt, st: st, sess: sess, unifiedToken: unified}
 	s.rateTracker = store.NewRateLimitTracker()
+	s.loginLimit = auth.NewLoginRateLimiter(5, 10*time.Minute, 15*time.Minute)
+	s.metrics = newMetrics()
 	return s
 }
 
@@ -53,6 +57,14 @@ func (s *Server) SetRateTracker(t *store.RateLimitTracker) { s.rateTracker = t }
 
 // SetLogStore installs the server-log ring that backs GET /api/logs?mode=server.
 func (s *Server) SetLogStore(l *logx.Store) { s.logStore = l }
+
+// SetLoginRateLimiter installs the per-IP brute-force throttle for the
+// credential endpoints.
+func (s *Server) SetLoginRateLimiter(l *auth.LoginRateLimiter) { s.loginLimit = l }
+
+// LoginRateLimiter returns the active login throttle (nil if unset) so the
+// process can run its periodic GC.
+func (s *Server) LoginRateLimiter() *auth.LoginRateLimiter { return s.loginLimit }
 
 // SetStickyRouting enables/disables sticky session routing.
 func (s *Server) SetStickyRouting(on bool) { s.stickyOn = on }
@@ -75,6 +87,8 @@ func (s *Server) SetEmbeddedStatic(fsys fs.FS) { s.embedded = fsys }
 func (s *Server) Handlers() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
+	// 0.0.4: dependency-free Prometheus exposition for ops dashboards.
+	mux.HandleFunc("GET /metrics", s.metricsHandler)
 	mux.HandleFunc("POST /api/login", s.login)
 	// llmfree-aligned auth surface (drives the standalone AuthGate).
 	mux.HandleFunc("GET /api/auth/status", s.authStatus)
@@ -178,7 +192,9 @@ func (s *Server) Handlers() http.Handler {
 	if s.staticDir != "" || s.embedded != nil {
 		mux.HandleFunc("/", s.serveStatic)
 	}
-	return mux
+	// s.observe adds X-Request-ID propagation + request metrics around every
+	// handler; it is a no-op if metrics were disabled.
+	return s.observe(mux)
 }
 
 func (s *Server) reloadNow() {

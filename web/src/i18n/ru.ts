@@ -147,6 +147,16 @@ export default {
     srcCatalog: 'каталог',
     srcUser: 'пользователь',
     colSource: 'Источник',
+
+    metrics: 'Эндпоинт метрик',
+
+    metricsDesc: 'Шлюз публикует метрики в текстовом формате Prometheus для дашбордов и алертов. Укажите этот target в Prometheus.',
+
+    metricsCopy: 'Скопировать curl',
+
+    metricsPreview: 'Предпросмотр',
+
+    metricsUnavailable: 'эндпоинт метрик недоступен',
     colPlatform: 'Платформа',
     colModel: 'Модель',
     colCtx: 'Ctx',

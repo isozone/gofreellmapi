@@ -147,6 +147,16 @@ export default {
     srcCatalog: 'カタログ',
     srcUser: 'ユーザー',
     colSource: 'ソース',
+
+    metrics: 'メトリクスエンドポイント',
+
+    metricsDesc: 'ゲートウェイは Prometheus テキスト形式のメトリクスを公開します。Prometheus でこのスクレイプ先を設定してください。',
+
+    metricsCopy: 'curl をコピー',
+
+    metricsPreview: 'プレビュー',
+
+    metricsUnavailable: 'メトリクスエンドポイントに接続できません',
     colPlatform: 'プラットフォーム',
     colModel: 'モデル',
     colCtx: 'ctx',

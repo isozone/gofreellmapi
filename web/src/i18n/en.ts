@@ -285,6 +285,11 @@ export default {
     checkAll: 'Check all',
     checking: 'Checking…',
     colSource: 'Source',
+    metrics: 'Metrics endpoint',
+    metricsDesc: 'The gateway exposes Prometheus text-format metrics for dashboards and alerts. Point Prometheus at it with this scrape target.',
+    metricsCopy: 'Copy curl',
+    metricsPreview: 'Preview',
+    metricsUnavailable: 'metrics endpoint not reachable',
     colPlatform: 'Platform',
   },
   logs: {

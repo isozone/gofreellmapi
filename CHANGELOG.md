@@ -3,7 +3,21 @@
 Format: [Keep a Changelog](https://keepachangelog.com) + [semantic versioning](https://semver.org).
 Gateway version is injected at build time (`-ldflags -X main.version=…`); the `-version` flag prints it.
 
-## [0.0.3] — upcoming
+## [0.0.4] — upcoming
+
+### Added
+- `GET /metrics` endpoint exposing Prometheus text-format request metrics (total, 5xx, in-flight, per-route+status-class, duration, uptime) with **zero external dependencies** — no `prometheus/client` pulled in, consistent with the project's minimal-dependency policy.
+- `X-Request-ID` middleware: every response echoes a request id (forwarded from the client if present, otherwise generated) so a user-reported failure can be traced back to a single request in the terminal log.
+- Per-IP brute-force throttle on `/api/auth/login` and `/api/auth/setup` (`auth.LoginRateLimiter`): after 5 failures in 10 min the IP is locked out for 15 min, with a `Retry-After` header on 429 responses.
+- Operations dashboard gained a **Metrics** card with a live preview + "copy curl" scrape target.
+
+### Security
+- Fixed a regression from 0.0.3: the unknown-account login path actually called `auth.BurnPasswordCheck(password)` — the call was missing before, so timing still disclosed which emails exist.
+
+### Fixed
+- `vue-tsc` build now runs `--noEmit` (tsconfig sets `noEmit`), so the `web/src/**/*.js` build artifacts that kept reappearing next to the `.vue`/`.ts` sources no longer regenerate.
+
+## [0.0.3]
 
 ### Added
 - `internal/auth` now has unit test coverage (bcrypt round-trip, session lifecycle, token uniqueness, Bearer/APIKey parsing).

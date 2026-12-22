@@ -148,6 +148,16 @@ export default {
     srcCatalog: 'فهرس',
     srcUser: 'مستخدم',
     colSource: 'المصدر',
+
+    metrics: 'نقطة قياسات',
+
+    metricsDesc: 'يكشف البوابة مقاييس بصيغة نص Prometheus للوحات ولوحات التنبيه. اشر Prometheus إلى هدف الاستخراج هذا.',
+
+    metricsCopy: 'نسخ curl',
+
+    metricsPreview: 'معاينة',
+
+    metricsUnavailable: 'نقطة قياسات غير متاحة',
     colPlatform: 'المنصة',
     colModel: 'النموذج',
     colCtx: 'السياق',

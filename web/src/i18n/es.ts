@@ -171,6 +171,16 @@ export default {
     srcCatalog: 'catálogo',
     srcUser: 'usuario',
     colSource: 'Fuente',
+
+    metrics: 'Endpoint de metricas',
+
+    metricsDesc: 'El gateway expone métricas en formato de texto Prometheus para paneles y alertas. Apunta Prometheus a este destino de scraping.',
+
+    metricsCopy: 'Copiar curl',
+
+    metricsPreview: 'Vista previa',
+
+    metricsUnavailable: 'endpoint de metricas no accesible',
     colPlatform: 'Plataforma',
     colModel: 'Modelo',
     colCtx: 'ctx',

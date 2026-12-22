@@ -53,6 +53,22 @@ export default {
     settings: 'Settings',
     profiles: 'Profiles',
     language: 'Language',
+    theme: 'Theme',
+  },
+  theme: {
+    light: 'Light',
+    dark: 'Dark',
+    system: 'System',
+    setLight: 'Switch to light theme',
+    setDark: 'Switch to dark theme',
+    setSystem: 'Follow system theme',
+  },
+  palette: {
+    ph: 'Jump to a page or run an action…',
+    empty: 'No matches.',
+    move: 'move',
+    go: 'open',
+    close: 'close',
   },
   common: {
     notFound: 'This page does not exist.',

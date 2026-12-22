@@ -53,6 +53,22 @@ export default {
     settings: '设置',
     profiles: '分组',
     language: '语言',
+    theme: '主题',
+  },
+  theme: {
+    light: '浅色',
+    dark: '深色',
+    system: '跟随系统',
+    setLight: '切换到浅色主题',
+    setDark: '切换到深色主题',
+    setSystem: '跟随系统主题',
+  },
+  palette: {
+    ph: '跳转页面或执行操作…',
+    empty: '没有匹配项。',
+    move: '移动',
+    go: '打开',
+    close: '关闭',
   },
   common: {
     notFound: '这个页面不存在。',

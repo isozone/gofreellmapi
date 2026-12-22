@@ -3,6 +3,8 @@ import { ref } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import LanguageSwitcher from './components/LanguageSwitcher.vue'
+import ThemeSwitcher from './components/ThemeSwitcher.vue'
+import CommandPalette from './components/CommandPalette.vue'
 import AuthGate from './components/AuthGate.vue'
 import { auth, refreshStatus, logout } from './stores/auth'
 import { onMounted, onUnmounted } from 'vue'
@@ -62,11 +64,13 @@ const top = [
       <div class="side-foot">
         <div class="lbl">{{ t('nav.language') }}</div>
         <LanguageSwitcher />
+        <ThemeSwitcher />
         <button class="signout" @click="logout()">{{ t('nav.signOut') }}</button>
         <div class="ver">GOFREELLMAPI · Go</div>
       </div>
     </aside>
     <main class="main"><RouterView /></main>
+    <CommandPalette />
   </div>
 </template>
 <style scoped>

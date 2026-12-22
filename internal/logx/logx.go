@@ -83,14 +83,14 @@ type Sink interface {
 
 // Store is the process-wide log ring. Safe for concurrent use.
 type Store struct {
-	mu     sync.RWMutex
-	ring   []Entry // ring buffer, chronological
-	head   int     // index of the oldest entry once full
-	count  int     // number of live entries (<= RingCapacity)
-	nextID int64   // next id to hand out
-	counts map[string]int64 // per-level totals since boot
-	dropped int64  // lines evicted from the ring (not an error: the ring is finite)
-	sink   Sink
+	mu      sync.RWMutex
+	ring    []Entry          // ring buffer, chronological
+	head    int              // index of the oldest entry once full
+	count   int              // number of live entries (<= RingCapacity)
+	nextID  int64            // next id to hand out
+	counts  map[string]int64 // per-level totals since boot
+	dropped int64            // lines evicted from the ring (not an error: the ring is finite)
+	sink    Sink
 }
 
 // New returns an empty store. If sink is non-nil the id sequence is seeded from

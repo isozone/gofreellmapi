@@ -17,14 +17,14 @@ import (
 // with only sqlite + x/crypto, so instead of pulling in the Prometheus client we
 // keep a small set of counters/gauges and render the text format by hand.
 type metrics struct {
-	reqTotal   atomic.Int64 // all requests
-	errTotal   atomic.Int64 // 5xx responses
-	inFlight   atomic.Int64
-	durSumMs   atomic.Int64
-	durCount   atomic.Int64
+	reqTotal atomic.Int64 // all requests
+	errTotal atomic.Int64 // 5xx responses
+	inFlight atomic.Int64
+	durSumMs atomic.Int64
+	durCount atomic.Int64
 
-	mu        sync.Mutex
-	byRoute   map[string]*routeCounts // key: "METHOD route status-class"
+	mu      sync.Mutex
+	byRoute map[string]*routeCounts // key: "METHOD route status-class"
 }
 
 type routeCounts struct {

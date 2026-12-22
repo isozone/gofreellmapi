@@ -91,7 +91,6 @@ func main() {
 		}
 	}
 
-
 	unified, err := st.EnsureUnifiedToken()
 	if err != nil {
 		log.Fatal("unified token: ", err)

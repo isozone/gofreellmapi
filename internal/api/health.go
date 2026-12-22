@@ -158,7 +158,7 @@ func (s *Server) quotaSignals(w http.ResponseWriter, r *http.Request) {
 				if k.Platform != p || k.ID <= 0 {
 					continue
 				}
- 				st := s.rateTracker.Stats(k.ID)
+				st := s.rateTracker.Stats(k.ID)
 				if st.RPM > 0 || st.RPD > 0 || st.TPM > 0 || st.TPD > 0 {
 					by[p].RateStats = append(by[p].RateStats, st)
 				}

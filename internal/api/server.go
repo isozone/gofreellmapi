@@ -38,9 +38,9 @@ type Server struct {
 	searchCl     *search.Client
 	decCl        *decision.Client
 	rateTracker  *store.RateLimitTracker
-	stickyOn     bool // P3: sticky session routing enabled
-	compressOn   bool // P3: prompt compression enabled
-	logStore     *logx.Store // P6: dashboard server-log stream
+	stickyOn     bool                   // P3: sticky session routing enabled
+	compressOn   bool                   // P3: prompt compression enabled
+	logStore     *logx.Store            // P6: dashboard server-log stream
 	loginLimit   *auth.LoginRateLimiter // 0.0.4: per-IP brute-force throttle
 	metrics      *metrics               // 0.0.4: dependency-free request metrics
 }
@@ -415,7 +415,7 @@ func (s *Server) maybeCompressPrompt(ctx context.Context, req *provider.ChatRequ
 	if err := json.Unmarshal([]byte(raw), &compressed); err != nil {
 		return nil, false
 	}
- 	// Sanity: only accept if it actually shrank and has at least 1 message.
+	// Sanity: only accept if it actually shrank and has at least 1 message.
 	if len(compressed) == 0 || len(compressed) >= len(req.Messages) {
 		return nil, false
 	}
@@ -650,6 +650,7 @@ func (s *Server) stream(ctx context.Context, w http.ResponseWriter, cands []prov
 	writeSSErr(w, flusher, "no provider produced a first byte within budget")
 	_ = s.st.LogRequest(store.RequestLog{ModelID: req.Model, Status: "error", Error: "no first byte within budget", LatencyMS: time.Since(start).Milliseconds()})
 }
+
 // truncate caps a log message for the dashboard ring.
 func truncate(s string, n int) string {
 	if len(s) <= n {

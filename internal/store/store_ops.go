@@ -349,7 +349,6 @@ func (s *Store) AnalyticsRange(rng string) (map[string]any, error) {
 	return out, nil
 }
 
-
 func (s *Store) Analytics(days int) (map[string]any, error) {
 	if days <= 0 || days > 90 {
 		days = 7

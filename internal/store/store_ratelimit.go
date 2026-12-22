@@ -26,7 +26,9 @@ func NewRateLimitTracker() *RateLimitTracker {
 }
 
 func (t *RateLimitTracker) RecordRequest(keyID int64, tokensUsed int) {
-	if keyID <= 0 { return }
+	if keyID <= 0 {
+		return
+	}
 	kc := t.ensure(keyID)
 	now := time.Now()
 	kc.mu.Lock()
@@ -39,7 +41,9 @@ func (t *RateLimitTracker) RecordRequest(keyID int64, tokensUsed int) {
 }
 
 func (t *RateLimitTracker) OverRPM(keyID int64, rpmLimit int) bool {
-	if keyID <= 0 || rpmLimit <= 0 { return false }
+	if keyID <= 0 || rpmLimit <= 0 {
+		return false
+	}
 	kc := t.ensure(keyID)
 	kc.mu.Lock()
 	kc.prune(time.Now())
@@ -49,7 +53,9 @@ func (t *RateLimitTracker) OverRPM(keyID int64, rpmLimit int) bool {
 }
 
 func (t *RateLimitTracker) OverTPM(keyID int64, tpmLimit int) bool {
-	if keyID <= 0 || tpmLimit <= 0 { return false }
+	if keyID <= 0 || tpmLimit <= 0 {
+		return false
+	}
 	kc := t.ensure(keyID)
 	kc.mu.Lock()
 	kc.prune(time.Now())
@@ -59,7 +65,9 @@ func (t *RateLimitTracker) OverTPM(keyID int64, tpmLimit int) bool {
 }
 
 func (t *RateLimitTracker) OverRPD(keyID int64, rpdLimit int) bool {
-	if keyID <= 0 || rpdLimit <= 0 { return false }
+	if keyID <= 0 || rpdLimit <= 0 {
+		return false
+	}
 	kc := t.ensure(keyID)
 	kc.mu.Lock()
 	kc.prune(time.Now())
@@ -69,7 +77,9 @@ func (t *RateLimitTracker) OverRPD(keyID int64, rpdLimit int) bool {
 }
 
 func (t *RateLimitTracker) OverTPD(keyID int64, tpdLimit int) bool {
-	if keyID <= 0 || tpdLimit <= 0 { return false }
+	if keyID <= 0 || tpdLimit <= 0 {
+		return false
+	}
 	kc := t.ensure(keyID)
 	kc.mu.Lock()
 	kc.prune(time.Now())
@@ -120,7 +130,9 @@ func (t *RateLimitTracker) ensure(keyID int64) *keyRateCounters {
 }
 
 func (kc *keyRateCounters) prune(now time.Time) {
-	if now.Sub(kc.lastPrune) < 15*time.Second { return }
+	if now.Sub(kc.lastPrune) < 15*time.Second {
+		return
+	}
 	kc.lastPrune = now
 	cutoff60 := now.Unix() - 60
 	n := 0
@@ -131,7 +143,9 @@ func (kc *keyRateCounters) prune(now time.Time) {
 		}
 	}
 	kc.reqTimes = kc.reqTimes[:n]
-	if now.Second() == 0 { kc.tpmUsed = 0 }
+	if now.Second() == 0 {
+		kc.tpmUsed = 0
+	}
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	if !midnight.Equal(kc.dayStart) {
 		kc.dayStart = midnight

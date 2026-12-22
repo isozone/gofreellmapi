@@ -13,19 +13,19 @@ import (
 // cooldown so a sick upstream is skipped until it recovers. The whole walk is
 // bounded by a retry budget so a caller never waits indefinitely.
 type Router struct {
-	reg           *provider.Registry
-	mu            sync.Mutex
-	cooldown      map[string]time.Time // platform -> resume time
-	firstByte     time.Duration
-	retryBudget   time.Duration
-	attempt       time.Duration
-	capCheck      func(keyID int64) bool
-	stats         *RouterStats
-	picker        *StrategyPicker
-	MetaLookup    func(platform, modelID string) ModelMeta
-	stickyMu      sync.Mutex
-	sticky        map[string]string // sessionID -> platform
-	stickyCap     int
+	reg             *provider.Registry
+	mu              sync.Mutex
+	cooldown        map[string]time.Time // platform -> resume time
+	firstByte       time.Duration
+	retryBudget     time.Duration
+	attempt         time.Duration
+	capCheck        func(keyID int64) bool
+	stats           *RouterStats
+	picker          *StrategyPicker
+	MetaLookup      func(platform, modelID string) ModelMeta
+	stickyMu        sync.Mutex
+	sticky          map[string]string // sessionID -> platform
+	stickyCap       int
 	profileResolver func(profile string) map[string]bool
 }
 

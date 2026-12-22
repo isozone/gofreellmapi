@@ -75,4 +75,3 @@ func TestMetricsHandlerRendersPrometheus(t *testing.T) {
 		}
 	}
 }
-

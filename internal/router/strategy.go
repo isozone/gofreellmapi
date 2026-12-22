@@ -156,9 +156,15 @@ func (sp *StrategyPicker) PickCtx(ctx context.Context, candidates []provider.Pro
 	case StrategyFastest:
 		sort.SliceStable(out, func(i, j int) bool {
 			li, lj := sp.stats.AvgLatency(out[i].Platform()), sp.stats.AvgLatency(out[j].Platform())
-			if li == 0 && lj == 0 { return out[i].Platform() < out[j].Platform() }
-			if li == 0 { return false }
-			if lj == 0 { return true }
+			if li == 0 && lj == 0 {
+				return out[i].Platform() < out[j].Platform()
+			}
+			if li == 0 {
+				return false
+			}
+			if lj == 0 {
+				return true
+			}
 			return li < lj
 		})
 		return out
@@ -172,8 +178,8 @@ func (sp *StrategyPicker) PickCtx(ctx context.Context, candidates []provider.Pro
 	case StrategyCustom:
 		if sp.custom != nil {
 			type scored struct {
-				p    provider.Provider
-				s    float64
+				p provider.Provider
+				s float64
 			}
 			items := make([]scored, len(out))
 			for i, p := range out {

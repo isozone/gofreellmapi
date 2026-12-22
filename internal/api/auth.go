@@ -82,7 +82,9 @@ type statusRecorder struct {
 	code int
 }
 
-func newStatusRecorder(w http.ResponseWriter) *statusRecorder { return &statusRecorder{ResponseWriter: w} }
+func newStatusRecorder(w http.ResponseWriter) *statusRecorder {
+	return &statusRecorder{ResponseWriter: w}
+}
 func (r *statusRecorder) WriteHeader(c int) {
 	if r.code == 0 {
 		r.code = c

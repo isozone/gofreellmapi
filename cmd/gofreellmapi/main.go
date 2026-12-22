@@ -323,11 +323,36 @@ func buildRegistry(st *store.Store, reg *provider.Registry, cfg config.Config) (
 				}
 				eb, cred := resolveOpenAIEndpoint(platform, base, key.plain)
 				if eb == "" {
-					continue // bespoke platform whose key has no endpoint (needs P5 adapter)
+					// Bespoke platforms that need a dedicated adapter
+					switch platform {
+					case "google":
+						reg.Add(provider.NewGoogle(platform, modelID, key.plain, to).WithKeyID(key.id))
+						n++
+						added = true
+					case "sail":
+						reg.Add(provider.NewSail(platform, modelID, key.plain, to).WithKeyID(key.id))
+						n++
+						added = true
+					case "puter":
+						reg.Add(provider.NewPuter(platform, modelID, key.plain, to).WithKeyID(key.id))
+						n++
+						added = true
+					case "aclide":
+						reg.Add(provider.NewAclide(platform, modelID, key.plain, to).WithKeyID(key.id))
+						n++
+						added = true
+					case "hfspaces":
+						reg.Add(provider.NewHFSpaces(platform, modelID, base, key.plain, to).WithKeyID(key.id))
+						n++
+						added = true
+					default:
+						continue
+					}
+				} else {
+					reg.Add(provider.NewOpenAICompat(platform, modelID, eb, cred, to, cfg.MaxIdleConns).WithKeyID(key.id).WithProxy(key.proxy))
+					n++
+					added = true
 				}
-				reg.Add(provider.NewOpenAICompat(platform, modelID, eb, cred, to, cfg.MaxIdleConns).WithKeyID(key.id).WithProxy(key.proxy))
-				n++
-				added = true
 			}
 			if added {
 				return

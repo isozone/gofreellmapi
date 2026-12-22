@@ -203,9 +203,25 @@ func main() {
 			log.Fatal(err)
 		}
 	}()
+	// Periodically drop expired sessions so the in-memory map does not grow
+	// without bound over a long-lived process.
+	gcStop := make(chan struct{})
+	go func() {
+		t := time.NewTicker(1 * time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-t.C:
+				sess.GC()
+			case <-gcStop:
+				return
+			}
+		}
+	}()
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
+	close(gcStop)
 	log.Println("shutting down...")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

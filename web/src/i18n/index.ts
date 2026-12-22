@@ -6,16 +6,14 @@ import fr from './fr'
 import de from './de'
 import ja from './ja'
 import ru from './ru'
-import ptBR from './pt-BR'
-import it from './it'
-import nl from './nl'
-import pl from './pl'
-import tr from './tr'
 import ko from './ko'
 import ar from './ar'
 import he from './he'
 
-const LOCALES = { en, 'zh-CN': zhCN, es, fr, de, ja, ru, 'pt-BR': ptBR, it, nl, pl, tr, ko, ar, he } as const
+// 0.0.3: i18n narrowed to 10 genuinely-translated locales. it/nl/pl/tr/pt-BR
+// were thin stubs (landing-copy only, everything else fell back to English);
+// they were removed rather than ship a misleading 15-language claim.
+const LOCALES = { en, 'zh-CN': zhCN, es, fr, de, ja, ru, ko, ar, he } as const
 const RTL_LOCALES: ReadonlySet<string> = new Set(['ar', 'he'])
 export type LocaleCode = keyof typeof LOCALES
 const STORAGE_KEY = 'gofreellmapi.locale'

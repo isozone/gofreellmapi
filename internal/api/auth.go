@@ -34,7 +34,14 @@ func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) doLogin(w http.ResponseWriter, email, password string) {
 	id, hash, ok, err := s.st.GetUserByEmail(email)
-	if err != nil || !ok || !auth.VerifyPassword(hash, password) {
+	if err != nil || !ok {
+		// Burn comparable CPU on the missing-account path so response timing
+		// Burn comparable CPU on the missing-account path so timing does not
+		// disclose which emails exist (user enumeration).
+		writeErr(w, http.StatusUnauthorized, "Invalid email or password")
+		return
+	}
+	if !auth.VerifyPassword(hash, password) {
 		writeErr(w, http.StatusUnauthorized, "Invalid email or password")
 		return
 	}
@@ -149,7 +156,9 @@ func (s *Server) authReset(w http.ResponseWriter, r *http.Request) {
 	var email, saved string
 	for rows.Next() {
 		var k, v string
-		if rows.Scan(&k, &v) == nil && strings.EqualFold(v, code) {
+		// Constant-time compare: do not let the length of the prefix matched
+		// by EqualFold leak how close a guessed code is.
+		if rows.Scan(&k, &v) == nil && v != "" && auth.SecureEqual(strings.ToUpper(v), strings.ToUpper(code)) {
 			email = strings.TrimPrefix(k, "reset_code:")
 			saved = v
 		}

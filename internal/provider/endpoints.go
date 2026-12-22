@@ -104,6 +104,9 @@ var Known = map[string]Endpoint{
 	"waterfall":      {"https://api.getwaterfall.org/v1", false},
 	"zro":            {"https://zro.moonmath.ai/v1", false},
 	"cohere":         {"https://api.cohere.ai/compatibility/v1", false},
+	"moondream":      {"https://api.moondream.ai/v1", false},
+	"freetts":        {"https://freetts.com/v1", false},
+	"speechify":      {"https://api.speechify.ai/v1", false},
 }
 
 // IsKeyless reports whether a platform has a known no-key endpoint.

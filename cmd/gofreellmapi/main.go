@@ -321,6 +321,16 @@ func buildRegistry(st *store.Store, reg *provider.Registry, cfg config.Config) (
 				if !known.Keyless && isAnonSentinel(key.plain) {
 					continue
 				}
+				// Bespoke media/voice platforms always use their dedicated adapter, never
+				// the generic OpenAI-compat path (they don't serve chat completions).
+				if p, bespoke := newBespoke(platform, modelID, base, key.plain, to, key.id); bespoke {
+					if p != nil {
+						reg.Add(p)
+						n++
+					}
+					added = true
+					continue
+				}
 				eb, cred := resolveOpenAIEndpoint(platform, base, key.plain)
 				if eb == "" {
 					// Bespoke platforms that need a dedicated adapter
@@ -359,7 +369,13 @@ func buildRegistry(st *store.Store, reg *provider.Registry, cfg config.Config) (
 			}
 		}
 		if base == "" || !known.Keyless {
-			return // no endpoint and no key: cannot route
+			// Keyless bespoke media platform (e.g. sttai): route with an empty credential
+			// through its dedicated adapter, not the generic OpenAI-compat path.
+			if p, bespoke := newBespoke(platform, modelID, base, "", to, 0); bespoke && p != nil {
+				reg.Add(p)
+				n++
+			}
+			return // no endpoint and no key: cannot route otherwise
 		}
 		// Known keyless endpoint: route with an empty credential.
 		reg.Add(provider.NewOpenAICompat(platform, modelID, base, "", to, cfg.MaxIdleConns).WithKeyID(0))

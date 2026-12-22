@@ -141,3 +141,68 @@ func TestSailJSON_Marshal(t *testing.T) {
 		t.Errorf("back.ID = %q, want test-id", back.ID)
 	}
 }
+
+
+// — Jamai test —
+
+func TestJamai_CredentialParsing(t *testing.T) {
+	j, err := NewJamai("jamai", "test-model", "proj_abc123:jamai_pat_xyz789", 30*time.Second)
+	if err != nil {
+		t.Fatalf("NewJamai valid cred: %v", err)
+	}
+	if j.projectID != "proj_abc123" {
+		t.Errorf("projectID = %q, want proj_abc123", j.projectID)
+	}
+	if j.apiKey != "jamai_pat_xyz789" {
+		t.Errorf("apiKey = %q, want jamai_pat_xyz789", j.apiKey)
+	}
+	// Invalid credential form
+	if _, err := NewJamai("jamai", "m", "just-a-plain-key", 30*time.Second); err == nil {
+		t.Error("NewJamai should reject a non proj:pat credential")
+	}
+}
+
+func TestJamai_Headers(t *testing.T) {
+	j, _ := NewJamai("jamai", "m", "proj_p1:jamai_pat_k2", 30*time.Second)
+	h := j.headers()
+	if h["Authorization"] != "Bearer jamai_pat_k2" {
+		t.Errorf("Authorization = %q", h["Authorization"])
+	}
+	if h["X-PROJECT-ID"] != "proj_p1" {
+		t.Errorf("X-PROJECT-ID = %q", h["X-PROJECT-ID"])
+	}
+}
+
+// — Media stub adapters: chat/stream must be unsupported —
+
+func TestMediaStubs_ChatNotSupported(t *testing.T) {
+	ctx := context.Background()
+	req := &ChatRequest{Messages: []ChatMessage{{Role: "user", Content: "hi"}}}
+	stubs := map[string]Provider{
+		"apify":      NewApify("apify", "m", "k", 30*time.Second),
+		"roboflow":   NewRoboflow("roboflow", "m", "k", 30*time.Second),
+		"freeai":     NewFreeAi("freeai", "m", "k", 30*time.Second),
+		"varosity":   NewVarosity("varosity", "m", "k", 30*time.Second),
+		"rime":       NewRime("rime", "m", "k", 30*time.Second),
+		"speechflow": NewSpeechFlow("speechflow", "m", "k", 30*time.Second),
+		"sttai":      NewSttAi("sttai", "m", "", 30*time.Second),
+		"speechify":  NewSpeechify("speechify", "m", "k", 30*time.Second),
+	}
+	for name, p := range stubs {
+		if _, err := p.Chat(ctx, req); err == nil {
+			t.Errorf("%s: Chat should return error", name)
+		}
+		if err := p.Stream(ctx, req, nil); err == nil {
+			t.Errorf("%s: Stream should return error", name)
+		}
+	}
+}
+
+// — speechify known endpoint —
+
+func TestKnown_Speechify(t *testing.T) {
+	e, ok := Known["speechify"]
+	if !ok || e.URL != "https://api.speechify.ai/v1" {
+		t.Errorf("Known[speechify] = %+v", e)
+	}
+}

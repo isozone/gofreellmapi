@@ -234,4 +234,23 @@ td .btn, td button { height: 30px; padding: 5px 11px; font-size: 12.5px; }
 [dir='rtl'] .palette-list, [dir='rtl'] .palette-item { text-align: right; }
 [dir='rtl'] .palette-foot span { margin-left: 12px; margin-right: 0; }
 [dir='rtl'] input, [dir='rtl'] select, [dir='rtl'] textarea { text-align: right; }
+
+/* ---------------------------------------------------------------------------
+   RTL (Arabic / Hebrew) — logical overrides where LTR was assumed
+--------------------------------------------------------------------------- */
+
+[dir='rtl'] { text-align: right; }
+[dir='rtl'] .sidebar { border-right: 0; border-left: 1px solid var(--border-2); }
+[dir='rtl'] .main { padding: 18px 18px 18px 0; }
+[dir='rtl'] .badge, [dir='rtl'] .tag { margin-left: 0; margin-right: 6px; }
+[dir='rtl'] .legend .dot { margin-right: 0; margin-left: 5px; }
+[dir='rtl'] .card-head { direction: rtl; }
+[dir='rtl'] .palette-list, [dir='rtl'] .palette-item { text-align: right; }
+[dir='rtl'] .palette-foot span { margin-left: 12px; margin-right: 0; }
+[dir='rtl'] input, [dir='rtl'] select, [dir='rtl'] textarea { text-align: right; }
 [dir='rtl'] th, [dir='rtl'] td { text-align: right; }
+[dir='rtl'] .subnav { padding-right: 14px; padding-left: 0; border-right: 1px solid var(--border); border-left: 0; margin-right: 16px; margin-left: 0; }
+[dir='rtl'] .grp-toggle .chev { margin-left: 0; margin-right: auto; transform: scaleX(-1); }
+[dir='rtl'] table { direction: rtl; }
+[dir='rtl'] .chart { direction: ltr; }
+[dir='rtl'] .chart .bars { direction: ltr; }

@@ -32,10 +32,17 @@ import (
 
 const banner = "GOFREELLMAPI gateway (Go)"
 
+// version is injected at build time via -ldflags "-X main.version=<tag>".
+var version = "dev"
+
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "-version" || os.Args[1] == "--version") {
+		_, _ = os.Stdout.WriteString("gofreellmapi " + version + "\n")
+		return
+	}
 	cfg := config.Load()
 	log.SetPrefix("[gofreellmapi] ")
-	log.Println(banner, "addr="+cfg.Addr)
+	log.Println(banner, "version="+version, "addr="+cfg.Addr)
 
 	encKey := resolveEncKey(cfg)
 	st, err := store.Open(cfg.DBPath, encKey)

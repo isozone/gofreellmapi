@@ -223,7 +223,7 @@ export default {
   signals: {
     title: '配额与健康信号', description: '按厂家汇总密钥健康、当月额度用量与冷却状态。',
     platforms: '厂家', keys: '密钥', healthy: '健康', invalid: '失效', overCap: '超额', benched: '冷却中',
-    search: '搜索厂家…', colPlatform: '厂家', colKeys: '密钥数', colHealth: '健康', colCap: '额度', colCooldown: '冷却',
+    search: '搜索厂家…', colPlatform: '厂家', colKeys: '密钥数', colHealth: '健康', colCap: '额度', colCooldown: '冷却', colRate: '实时速率',
     overCapOn: '超额', none: '—', noData: '暂无信号', available: '可用',
     benchedOn: '冷却中 · 剩余 {s}s',
   },

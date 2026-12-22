@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { getQuotaSignals, type QuotaSignal } from '../api'
+import { getQuotaSignals, type QuotaSignal, type KeyRateStats } from '../api'
+
+// Per-platform aggregated live rate stats (summed across keys).
+function aggRate(stats: KeyRateStats[] | undefined) {
+  if (!stats || !stats.length) return null
+  const s = { rpm: 0, rpd: 0, tpm: 0, tpd: 0 }
+  for (const k of stats) { s.rpm += k.rpm; s.rpd += k.rpd; s.tpm += k.tpm; s.tpd += k.tpd }
+  return s
+}
 
 const { t } = useI18n()
 const signals = ref<QuotaSignal[]>([])
@@ -50,6 +58,7 @@ const visible = computed(() => {
         <thead><tr>
           <th>{{ t('signals.colPlatform') }}</th><th>{{ t('signals.colKeys') }}</th>
           <th>{{ t('signals.colHealth') }}</th><th>{{ t('signals.colCap') }}</th><th>{{ t('signals.colCooldown') }}</th>
+          <th>{{ t('signals.colRate') }}</th>
         </tr></thead>
         <tbody>
           <tr v-for="s in visible" :key="s.platform">
@@ -62,8 +71,15 @@ const visible = computed(() => {
             </td>
             <td><span v-if="s.overCap" class="tag bad">{{ t('signals.overCapOn') }}</span><span v-else class="muted">{{ t('signals.none') }}</span></td>
             <td><span v-if="s.benched" class="tag bad">{{ t('signals.benchedOn', { s: s.cooldownSeconds.toFixed(0) }) }}</span><span v-else class="muted">{{ t('signals.available') }}</span></td>
+            <td>
+              <template v-if="aggRate(s.rateStats)">
+                <span class="tag">{{ aggRate(s.rateStats)!.rpm }} RPM</span>
+                <span class="tag">{{ aggRate(s.rateStats)!.tpm.toLocaleString() }} TPM</span>
+              </template>
+              <span v-else class="muted">{{ t('signals.none') }}</span>
+            </td>
           </tr>
-          <tr v-if="!visible.length"><td colspan="5" class="empty">{{ t('signals.noData') }}</td></tr>
+          <tr v-if="!visible.length"><td colspan="6" class="empty">{{ t('signals.noData') }}</td></tr>
         </tbody>
       </table>
     </div>

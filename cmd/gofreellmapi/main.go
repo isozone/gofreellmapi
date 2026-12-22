@@ -163,6 +163,9 @@ func main() {
 	}
 	apiSrv.SetSearch(search.NewClient())
 	apiSrv.SetDecision(decision.NewClient())
+	// P3: StrategyDecision routing — the decision engine picks the best
+	// candidate; falls back to smartest ordering on timeout/error.
+	rt.SetDecider(apiSrv.DecisionDecider())
 	if cfg.CacheEnabled {
 		log.Printf("response cache enabled (ttl=%s, max=%d)", cfg.CacheTTL, cfg.CacheMaxEntries)
 	}

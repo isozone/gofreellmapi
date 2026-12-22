@@ -223,7 +223,7 @@ export default {
   signals: {
     title: 'Quota & Health Signals', description: 'Per-platform key health, monthly-cap usage, and cooldown state.',
     platforms: 'Platforms', keys: 'Keys', healthy: 'Healthy', invalid: 'Invalid', overCap: 'Over cap', benched: 'Benched',
-    search: 'Search platform…', colPlatform: 'Platform', colKeys: 'Keys', colHealth: 'Health', colCap: 'Cap', colCooldown: 'Cooldown',
+    search: 'Search platform…', colPlatform: 'Platform', colKeys: 'Keys', colHealth: 'Health', colCap: 'Cap', colCooldown: 'Cooldown', colRate: 'Live Rate',
     overCapOn: 'Over cap', none: '—', noData: 'No signals', available: 'Available',
     benchedOn: 'Benched · {s}s left',
   },

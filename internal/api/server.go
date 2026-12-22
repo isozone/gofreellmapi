@@ -304,11 +304,11 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	pick := func() []provider.Provider {
-		return s.rt.PickForSession(req.Model, sessionID)
+	pick := func(ctx context.Context) []provider.Provider {
+		return s.rt.PickForSessionCtx(ctx, req.Model, sessionID)
 	}
 	if req.Stream {
-		candidates := pick()
+		candidates := pick(r.Context())
 		if len(candidates) == 0 {
 			writeErr(w, http.StatusServiceUnavailable, "no providers available for model (all benched or unknown)")
 			return
@@ -317,7 +317,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cached(w, "chat", raw, func(ww http.ResponseWriter) {
-		candidates := pick()
+		candidates := pick(r.Context())
 		if len(candidates) == 0 {
 			writeErr(ww, http.StatusServiceUnavailable, "no providers available for model (all benched or unknown)")
 			return

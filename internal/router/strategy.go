@@ -1,6 +1,7 @@
 package router
 
 import (
+	"context"
 	"sort"
 	"sync"
 
@@ -84,11 +85,18 @@ type ModelMeta struct {
 // StrategyPicker picks the best provider from a candidate list using the
 // configured strategy. The Registry's Candidates() already returns a sensible
 // order; the strategy reorders that list.
+// Decider is the StrategyDecision hook: given the current request context and
+// the candidate list, it returns the candidates in the order the decision
+// engine prefers. It must be non-blocking-safe (use a bounded timeout) and
+// fall back to a sensible order on error.
+type Decider func(ctx context.Context, candidates []provider.Provider) []provider.Provider
+
 type StrategyPicker struct {
 	strategy  Strategy
 	stats     *RouterStats
 	modelMeta func(platform, modelID string) ModelMeta
 	custom    func(p provider.Provider, stats *RouterStats) float64
+	decider   Decider
 }
 
 func NewStrategyPicker(strategy Strategy, stats *RouterStats, modelMeta func(string, string) ModelMeta) *StrategyPicker {
@@ -97,6 +105,12 @@ func NewStrategyPicker(strategy Strategy, stats *RouterStats, modelMeta func(str
 
 func (sp *StrategyPicker) SetCustomScore(fn func(p provider.Provider, stats *RouterStats) float64) {
 	sp.custom = fn
+}
+
+// SetDecider installs the decision-engine hook for the StrategyDecision routing
+// strategy. When no decider is set, StrategyDecision falls back to StrategySmartest.
+func (sp *StrategyPicker) SetDecider(d Decider) {
+	sp.decider = d
 }
 
 // SetModelMeta replaces the intelligence-rank lookup used by the smartest/fastest
@@ -111,6 +125,12 @@ func (sp *StrategyPicker) SetStrategy(s Strategy) { sp.strategy = s }
 
 // Pick reorders candidates according to the configured strategy.
 func (sp *StrategyPicker) Pick(candidates []provider.Provider) []provider.Provider {
+	return sp.PickCtx(context.Background(), candidates)
+}
+
+// PickCtx is like Pick but threads the request context into the decision
+// engine for StrategyDecision routing.
+func (sp *StrategyPicker) PickCtx(ctx context.Context, candidates []provider.Provider) []provider.Provider {
 	if len(candidates) <= 1 {
 		return candidates
 	}
@@ -171,12 +191,20 @@ func (sp *StrategyPicker) Pick(candidates []provider.Provider) []provider.Provid
 		return sp.pickStrategy(StrategySmartest, out)
 
 	case StrategyDecision:
-		return out
+		if sp.decider != nil {
+			return sp.decider(ctx, out)
+		}
+		// No decider configured: fall back to smartest ordering.
+		return sp.pickStrategy(StrategySmartest, out)
 	}
 	return out
 }
 
 func (sp *StrategyPicker) pickStrategy(s Strategy, candidates []provider.Provider) []provider.Provider {
+	return sp.pickStrategyCtx(context.Background(), s, candidates)
+}
+
+func (sp *StrategyPicker) pickStrategyCtx(ctx context.Context, s Strategy, candidates []provider.Provider) []provider.Provider {
 	if len(candidates) <= 1 {
 		return candidates
 	}
@@ -185,7 +213,7 @@ func (sp *StrategyPicker) pickStrategy(s Strategy, candidates []provider.Provide
 	orig := sp.strategy
 	sp.strategy = s
 	defer func() { sp.strategy = orig }()
-	return sp.Pick(out)
+	return sp.PickCtx(ctx, out)
 }
 
 func (sp *StrategyPicker) intel(p provider.Provider) int {

@@ -47,6 +47,10 @@ func (rt *Router) SetRouterStats(s *RouterStats) {
 
 func (rt *Router) SetStrategy(s Strategy) { rt.picker.SetStrategy(s) }
 
+// SetDecider installs the decision-engine hook so StrategyDecision routing can
+// consult an external model. Falls back to smartest when unset or on error.
+func (rt *Router) SetDecider(d Decider) { rt.picker.SetDecider(d) }
+
 func (rt *Router) Strategy() Strategy { return rt.picker.Strategy() }
 
 func (rt *Router) SetStrategyPicker(p *StrategyPicker) {
@@ -170,13 +174,25 @@ func (rt *Router) Pick(model string) []provider.Provider {
 	return rt.PickForSession(model, "")
 }
 
+// PickCtx returns the ordered provider list for model, threading ctx into
+// the decision strategy when it is active.
+func (rt *Router) PickCtx(ctx context.Context, model string) []provider.Provider {
+	return rt.PickForSessionCtx(ctx, model, "")
+}
+
 // PickForSession is like Pick but applies sticky-session preference.
 func (rt *Router) PickForSession(model, sessionID string) []provider.Provider {
+	return rt.PickForSessionCtx(context.Background(), model, sessionID)
+}
+
+// PickForSessionCtx is like PickForSession but threads the request context
+// into the StrategyDecision decider.
+func (rt *Router) PickForSessionCtx(ctx context.Context, model, sessionID string) []provider.Provider {
 	cands := rt.candidates(model)
 	if len(cands) == 0 {
 		return nil
 	}
-	cands = rt.picker.Pick(cands)
+	cands = rt.picker.PickCtx(ctx, cands)
 	// Filter out benched + over-cap keys.
 	out := cands[:0]
 	for _, p := range cands {
@@ -194,8 +210,9 @@ func (rt *Router) PickForSession(model, sessionID string) []provider.Provider {
 		if stickyPlat != "" {
 			for i, p := range out {
 				if p.Platform() == stickyPlat {
-					out = append(out[:0:i], append(out[i:], out[0])...)
-					out[0] = p
+					// Remove p from position i, prepend it to the front.
+					out = append(out[:i], out[i+1:]...)
+					out = append([]provider.Provider{p}, out...)
 					break
 				}
 			}

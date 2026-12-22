@@ -95,7 +95,8 @@ export const importKeys = (keys: { platform: string; key: string; label?: string
 export const revealKey = (id: number) => req<{ key: string }>('GET', `/api/keys/${id}/reveal`)
 export const updateKey = (id: number, b: { label?: string; key?: string; enabled?: number; monthlyRequestCap?: number; monthlyTokenCap?: number; proxy?: string }) => req<{ ok: boolean }>('PATCH', `/api/keys/${id}`, b)
 export const checkinKey = (id: number) => req<{ ok: boolean; status: string; cooldownCleared: boolean }>('POST', `/api/keys/${id}/checkin`, {})
-export interface QuotaSignal { platform: string; keys: number; healthy: number; invalid: number; unknown: number; overCap: number; benched: boolean; cooldownSeconds: number }
+export interface KeyRateStats { rpm: number; rpd: number; tpm: number; tpd: number }
+export interface QuotaSignal { platform: string; keys: number; healthy: number; invalid: number; unknown: number; overCap: number; benched: boolean; cooldownSeconds: number; rateStats?: KeyRateStats[] }
 export const getQuotaSignals = () => req<{ signals: QuotaSignal[] }>('GET', '/api/quota-signals')
 export interface DiscoveredModel { id: string; kind: string }
 export const discoverModels = (platform: string, key?: string, baseUrl?: string) => req<{ models: DiscoveredModel[]; count: number; error?: string }>('POST', '/api/models/discover', { platform, key, baseUrl })

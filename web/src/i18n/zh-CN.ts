@@ -24,6 +24,16 @@ export default {
     required: '必填',
     emailInvalid: '请输入有效邮箱',
     passwordMin: '至少 {min} 位',
+    landing: {
+      heroTitle: '一个网关，连接所有 LLM',
+      heroSub: '从单一端点路由、计量并审计 OpenAI 兼容、Anthropic 及自建供应商的流量。',
+      featTitle: '运营 LLM 集群所需的一切',
+      f1t: '统一 /v1 端点', f1d: '用一把 Bearer 密钥承载 OpenAI 兼容的对话、补全、图像、音频与向量。',
+      f2t: '融合与回退', f2d: '多模型并行运行，供应商异常时自动故障转移。',
+      f3t: '计量与审计', f3d: '按密钥配额、实时冷却，以及带 24h/7d/30d 分析的防篡改请求日志。',
+      ctaNote: '自托管 · SQLite · 零遥测',
+      trusted: '已接入这些模型供应商',
+    },
   },
   agents: { sub: '将智能体与客户端接入网关端点。', endpoints: '端点', authHint: '用统一网关密钥作为 Bearer（Anthropic 可用 x-api-key）。', },
   fusion: {

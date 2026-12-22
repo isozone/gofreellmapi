@@ -24,6 +24,16 @@ export default {
     required: 'Required',
     emailInvalid: 'Enter a valid email',
     passwordMin: 'At least {min} characters',
+    landing: {
+      heroTitle: 'One gateway for every LLM',
+      heroSub: 'Route, meter, and audit traffic across OpenAI-compatible, Anthropic, and custom providers from a single endpoint.',
+      featTitle: 'Everything you need to run an LLM fleet',
+      f1t: 'Unified /v1 endpoint', f1d: 'OpenAI-compatible chat, completions, images, audio, and embeddings behind one Bearer key.',
+      f2t: 'Fusion & fallback', f2d: 'Run models in parallel and fail over automatically when a provider degrades.',
+      f3t: 'Metering & audit', f3d: 'Per-key quotas, live cooldowns, and a tamper-evident request log with 24h/7d/30d analytics.',
+      ctaNote: 'Self-hosted · SQLite · no telemetry',
+      trusted: 'Runs the models from',
+    },
   },
   agents: { sub: 'Connect agents and clients to the gateway endpoints.', endpoints: 'Endpoints', authHint: 'Use the unified gateway key as the Bearer token (or x-api-key for Anthropic).', },
   fusion: {
